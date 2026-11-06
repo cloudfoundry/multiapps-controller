@@ -163,6 +163,7 @@ public class SupportedParameters {
     public static final String DESTINATION = "destination";
     public static final String CLS_SPACE_NAME = "space-name";
     public static final String CLS_ORG_NAME = "org-name";
+    public static final String CREDENTIALS_SOURCE = "credentials-source";
 
     // Configuration reference (new syntax):
     public static final String PROVIDER_NID = "provider-nid";
@@ -217,7 +218,7 @@ public class SupportedParameters {
                                                                  SKIP_SERVICE_UPDATES, TYPE, PROVIDER_ID, PROVIDER_NID, TARGET,
                                                                  SERVICE_CONFIG_PATH, FILTER, MANAGED, VERSION, PATH, MEMORY,
                                                                  FAIL_ON_SERVICE_UPDATE, SERVICE_PROVIDER, SERVICE_VERSION, LOG_LEVEL,
-                                                                 DESTINATION, CLS_ORG_NAME, CLS_SPACE_NAME);
+                                                                 DESTINATION, CLS_ORG_NAME, CLS_SPACE_NAME, CREDENTIALS_SOURCE);
     public static final Set<String> GLOBAL_PARAMETERS = Set.of(KEEP_EXISTING_ROUTES, APPS_UPLOAD_TIMEOUT, APPS_TASK_EXECUTION_TIMEOUT,
                                                                APPS_START_TIMEOUT, APPS_STAGE_TIMEOUT, APPLY_NAMESPACE,
                                                                ENABLE_PARALLEL_DEPLOYMENTS, DEPLOY_MODE, BG_DEPENDENCY_AWARE_STOP_ORDER);
