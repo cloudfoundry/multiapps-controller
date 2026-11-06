@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+         http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.6.xsd">
+
+    <changeSet author="sap.com" id="add_column_credentials_source_cloud_logging_service_configuration">
+        <preConditions onFail="MARK_RAN">
+            <and>
+                <tableExists tableName="cloud_logging_service_configuration"/>
+                <not>
+                    <columnExists tableName="cloud_logging_service_configuration" columnName="credentials_source"/>
+                </not>
+            </and>
+        </preConditions>
+        <addColumn tableName="cloud_logging_service_configuration">
+            <column name="credentials_source" type="VARCHAR(63)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet author="sap.com" id="drop_not_null_service_key_name_cloud_logging_service_configuration">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="cloud_logging_service_configuration"/>
+        </preConditions>
+        <dropNotNullConstraint tableName="cloud_logging_service_configuration" columnName="service_key_name"/>
+    </changeSet>
+
+</databaseChangeLog>

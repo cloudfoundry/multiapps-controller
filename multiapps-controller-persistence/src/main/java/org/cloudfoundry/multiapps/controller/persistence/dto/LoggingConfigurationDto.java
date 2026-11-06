@@ -55,8 +55,11 @@ public class LoggingConfigurationDto implements DtoWithPrimaryKey<String> {
     @Column(name = TableColumnNames.CLOUD_LOGGING_SERVICE_INSTANCE_NAME, nullable = false)
     private String serviceInstanceName;
 
-    @Column(name = TableColumnNames.CLOUD_LOGGING_SERVICE_KEY_NAME, nullable = false)
+    @Column(name = TableColumnNames.CLOUD_LOGGING_SERVICE_KEY_NAME)
     private String serviceKeyName;
+
+    @Column(name = TableColumnNames.CLOUD_LOGGING_CREDENTIALS_SOURCE)
+    private String credentialsSource;
 
     @Column(name = TableColumnNames.CLOUD_LOGGING_LOG_LEVEL, nullable = false)
     private String logLevel;
@@ -151,6 +154,14 @@ public class LoggingConfigurationDto implements DtoWithPrimaryKey<String> {
 
     public void setServiceKeyName(String serviceKeyName) {
         this.serviceKeyName = serviceKeyName;
+    }
+
+    public String getCredentialsSource() {
+        return credentialsSource;
+    }
+
+    public void setCredentialsSource(String credentialsSource) {
+        this.credentialsSource = credentialsSource;
     }
 
     public LogLevel getLogLevel() {

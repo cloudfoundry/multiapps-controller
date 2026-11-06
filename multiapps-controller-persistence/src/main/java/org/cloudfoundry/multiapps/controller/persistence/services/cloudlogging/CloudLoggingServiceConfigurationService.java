@@ -60,6 +60,7 @@ public class CloudLoggingServiceConfigurationService extends PersistenceService<
             dto.setNamespace(config.getNamespace());
             dto.setServiceInstanceName(config.getServiceInstanceName());
             dto.setServiceKeyName(config.getServiceKeyName());
+            dto.setCredentialsSource(config.getCredentialsSource());
             dto.setLogLevel(config.getLogLevel());
             dto.setFailSafe(Boolean.TRUE.equals(config.isFailSafe()));
             dto.setAddedAt(LocalDateTime.now());
@@ -68,20 +69,23 @@ public class CloudLoggingServiceConfigurationService extends PersistenceService<
 
         @Override
         public LoggingConfiguration fromDto(LoggingConfigurationDto dto) {
-            return ImmutableLoggingConfiguration.builder()
-                                                .id(dto.getPrimaryKey())
-                                                .targetSpace(dto.getTargetSpace())
-                                                .targetOrg(dto.getTargetOrg())
-                                                .mtaId(dto.getMtaId())
-                                                .mtaOrg(dto.getMtaOrg())
-                                                .mtaSpace(dto.getMtaSpace())
-                                                .mtaSpaceId(dto.getMtaSpaceId())
-                                                .namespace(dto.getNamespace())
-                                                .serviceInstanceName(dto.getServiceInstanceName())
-                                                .serviceKeyName(dto.getServiceKeyName())
-                                                .logLevel(dto.getLogLevel())
-                                                .isFailSafe(dto.isFailSafe())
-                                                .build();
+            ImmutableLoggingConfiguration.Builder builder = ImmutableLoggingConfiguration.builder()
+                                                                                         .id(dto.getPrimaryKey())
+                                                                                         .targetSpace(dto.getTargetSpace())
+                                                                                         .targetOrg(dto.getTargetOrg())
+                                                                                         .mtaId(dto.getMtaId())
+                                                                                         .mtaOrg(dto.getMtaOrg())
+                                                                                         .mtaSpace(dto.getMtaSpace())
+                                                                                         .mtaSpaceId(dto.getMtaSpaceId())
+                                                                                         .namespace(dto.getNamespace())
+                                                                                         .serviceInstanceName(dto.getServiceInstanceName())
+                                                                                         .serviceKeyName(dto.getServiceKeyName())
+                                                                                         .logLevel(dto.getLogLevel())
+                                                                                         .isFailSafe(dto.isFailSafe());
+            if (dto.getCredentialsSource() != null) {
+                builder.credentialsSource(dto.getCredentialsSource());
+            }
+            return builder.build();
         }
     }
 }
