@@ -205,6 +205,9 @@ public class LoggingConfigurationBuilder {
         }
         String serviceInstanceName = NameUtil.getServiceInstanceNameOrDefault(resource);
         Map<String, Object> credentials = loggingServiceKey.getCredentials();
+        if (credentials == null) {
+            return null;
+        }
         return getLoggingConfiguration(serviceInstanceName, loggingServiceKey.getServiceInstance()
                                                                              .getGuid(), loggingServiceKey.getName(), credentials);
     }
@@ -248,6 +251,9 @@ public class LoggingConfigurationBuilder {
                                                                             getTargetSpace(resource,
                                                                                            context.getVariable(Variables.SPACE_NAME)),
                                                                             resource.isOptional());
+        if (credentials == null) {
+            return null;
+        }
         return getLoggingConfiguration(serviceInstanceName, null, null, credentials);
     }
 

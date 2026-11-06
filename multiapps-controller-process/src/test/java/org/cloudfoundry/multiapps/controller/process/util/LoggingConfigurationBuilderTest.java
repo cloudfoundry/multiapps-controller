@@ -7,6 +7,7 @@ import java.util.stream.Stream;
 import org.cloudfoundry.multiapps.common.SLException;
 import org.cloudfoundry.multiapps.controller.client.facade.CloudControllerClient;
 import org.cloudfoundry.multiapps.controller.client.facade.CloudOperationException;
+import org.cloudfoundry.multiapps.controller.client.facade.domain.CloudServiceInstance;
 import org.cloudfoundry.multiapps.controller.client.facade.domain.ImmutableCloudMetadata;
 import org.cloudfoundry.multiapps.controller.client.facade.domain.ImmutableCloudServiceInstance;
 import org.cloudfoundry.multiapps.controller.client.facade.domain.ImmutableCloudServiceKey;
@@ -101,7 +102,7 @@ class LoggingConfigurationBuilderTest {
     // --- buildConfigurationFromResource(Resource) ---
 
     @Test
-    void testExportWithResource_returnsNullWhenServiceKeyIsNull() {
+    void testExportWithResourceReturnsNullWhenServiceKeyIsNull() {
         when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(null);
         Resource resource = buildResource(SERVICE_INSTANCE, SERVICE_KEY_NAME, true);
 
@@ -111,7 +112,7 @@ class LoggingConfigurationBuilderTest {
     }
 
     @Test
-    void testExportWithResource_throwsWhenServiceKeyIsNullAndNotFailSafe() {
+    void testExportWithResourceThrowsWhenServiceKeyIsNullAndNotFailSafe() {
         when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(null);
         Resource resource = buildResource(SERVICE_INSTANCE, SERVICE_KEY_NAME, false);
 
@@ -119,7 +120,7 @@ class LoggingConfigurationBuilderTest {
     }
 
     @Test
-    void testExportWithResource_returnsNullWhenServiceInstanceNameIsBlank() {
+    void testExportWithResourceReturnsNullWhenServiceInstanceNameIsBlank() {
         // NameUtil.getServiceInstanceNameOrDefault falls back to resource.getName() when SERVICE_NAME is blank,
         // so we must also blank the resource name to hit the "invalid params" branch.
         Resource resource = Resource.createV3()
@@ -135,7 +136,7 @@ class LoggingConfigurationBuilderTest {
     }
 
     @Test
-    void testExportWithResource_returnsNullWhenServiceKeyNameIsBlank() {
+    void testExportWithResourceReturnsNullWhenServiceKeyNameIsBlank() {
         Resource resource = buildResource(SERVICE_INSTANCE, "", true);
 
         LoggingConfiguration result = calculator.buildConfigurationFromResource(resource);
@@ -145,14 +146,14 @@ class LoggingConfigurationBuilderTest {
     }
 
     @Test
-    void testExportWithResource_throwsWhenMissingParametersAndNotFailSafe() {
+    void testExportWithResourceThrowsWhenMissingParametersAndNotFailSafe() {
         Resource resource = buildResource(null, SERVICE_KEY_NAME, false);
 
         assertThrows(SLException.class, () -> calculator.buildConfigurationFromResource(resource));
     }
 
     @Test
-    void testExportWithResource_returnsNullWhenCloudOperationExceptionAndFailSafe() {
+    void testExportWithResourceReturnsNullWhenCloudOperationExceptionAndFailSafe() {
         when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenThrow(new CloudOperationException(HttpStatus.NOT_FOUND));
         Resource resource = buildResource(SERVICE_INSTANCE, SERVICE_KEY_NAME, true);
 
@@ -162,7 +163,7 @@ class LoggingConfigurationBuilderTest {
     }
 
     @Test
-    void testExportWithResource_throwsWhenCloudOperationExceptionAndNotFailSafe() {
+    void testExportWithResourceThrowsWhenCloudOperationExceptionAndNotFailSafe() {
         when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenThrow(new CloudOperationException(HttpStatus.NOT_FOUND));
         Resource resource = buildResource(SERVICE_INSTANCE, SERVICE_KEY_NAME, false);
 
@@ -170,7 +171,7 @@ class LoggingConfigurationBuilderTest {
     }
 
     @Test
-    void testExportWithResource_populatesCredentialsFromServiceKey() {
+    void testExportWithResourcePopulatesCredentialsFromServiceKey() {
         when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(
             buildServiceKey(SERVICE_KEY_NAME, SERVICE_KEY_CREDENTIALS));
         Resource resource = buildResource(SERVICE_INSTANCE, SERVICE_KEY_NAME, true);
@@ -185,7 +186,7 @@ class LoggingConfigurationBuilderTest {
     }
 
     @Test
-    void testExportWithResource_populatesContextFields() {
+    void testExportWithResourcePopulatesContextFields() {
         when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(
             buildServiceKey(SERVICE_KEY_NAME, SERVICE_KEY_CREDENTIALS));
         Resource resource = buildResource(SERVICE_INSTANCE, SERVICE_KEY_NAME, true);
@@ -202,7 +203,7 @@ class LoggingConfigurationBuilderTest {
     }
 
     @Test
-    void testExportWithResource_setsFailSafeFromResourceOptional() {
+    void testExportWithResourceSetsFailSafeFromResourceOptional() {
         when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(
             buildServiceKey(SERVICE_KEY_NAME, SERVICE_KEY_CREDENTIALS));
         Resource resource = buildResource(SERVICE_INSTANCE, SERVICE_KEY_NAME, true);
@@ -214,7 +215,7 @@ class LoggingConfigurationBuilderTest {
     }
 
     @Test
-    void testExportWithResource_defaultLogLevelIsInfo() {
+    void testExportWithResourceDefaultLogLevelIsInfo() {
         when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(
             buildServiceKey(SERVICE_KEY_NAME, SERVICE_KEY_CREDENTIALS));
         Resource resource = buildResource(SERVICE_INSTANCE, SERVICE_KEY_NAME, true);
@@ -225,14 +226,14 @@ class LoggingConfigurationBuilderTest {
         assertEquals(LogLevel.INFO, result.getLogLevel());
     }
 
-    static Stream<Arguments> testExportWithResource_logLevelFromDescriptor() {
+    static Stream<Arguments> testExportWithResourceLogLevelFromDescriptor() {
         return Stream.of(Arguments.of("INFO", LogLevel.INFO), Arguments.of("WARN", LogLevel.WARN), Arguments.of("DEBUG", LogLevel.DEBUG),
                          Arguments.of("ERROR", LogLevel.ERROR), Arguments.of("TRACE", LogLevel.TRACE));
     }
 
     @ParameterizedTest
     @MethodSource
-    void testExportWithResource_logLevelFromDescriptor(String descriptorLevel, LogLevel expectedLevel) {
+    void testExportWithResourceLogLevelFromDescriptor(String descriptorLevel, LogLevel expectedLevel) {
         when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(
             buildServiceKey(SERVICE_KEY_NAME, SERVICE_KEY_CREDENTIALS));
         Resource resource = buildResource(SERVICE_INSTANCE, SERVICE_KEY_NAME, true, Map.of(SupportedParameters.LOG_LEVEL, descriptorLevel));
@@ -244,7 +245,7 @@ class LoggingConfigurationBuilderTest {
     }
 
     @Test
-    void testExportWithResource_usesResourceNameAsServiceInstanceWhenNoServiceNameParameter() {
+    void testExportWithResourceUsesResourceNameAsServiceInstanceWhenNoServiceNameParameter() {
         when(client.getServiceKey("resource-name", SERVICE_KEY_NAME)).thenReturn(
             buildServiceKey(SERVICE_KEY_NAME, SERVICE_KEY_CREDENTIALS));
         Resource resource = Resource.createV3()
@@ -259,7 +260,7 @@ class LoggingConfigurationBuilderTest {
     }
 
     @Test
-    void testExportWithResource_usesDestinationOrgAndSpace() {
+    void testExportWithResourceUsesDestinationOrgAndSpace() {
         when(clientFactory.createClient(any(), anyString(), anyString(), anyString())).thenReturn(client);
         when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(
             buildServiceKey(SERVICE_KEY_NAME, SERVICE_KEY_CREDENTIALS));
@@ -277,7 +278,7 @@ class LoggingConfigurationBuilderTest {
     // --- buildConfigurationFromResource(LoggingConfiguration, ProcessContext) ---
 
     @Test
-    void testExportWithLoggingConfiguration_returnsNullWhenServiceKeyIsNull() {
+    void testExportWithLoggingConfigurationReturnsNullWhenServiceKeyIsNull() {
         when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(null);
         LoggingConfiguration incomingConfig = buildIncomingConfig(true);
 
@@ -287,7 +288,7 @@ class LoggingConfigurationBuilderTest {
     }
 
     @Test
-    void testExportWithLoggingConfiguration_throwsWhenServiceKeyIsNullAndNotFailSafe() {
+    void testExportWithLoggingConfigurationThrowsWhenServiceKeyIsNullAndNotFailSafe() {
         when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(null);
         LoggingConfiguration incomingConfig = buildIncomingConfig(false);
 
@@ -295,7 +296,7 @@ class LoggingConfigurationBuilderTest {
     }
 
     @Test
-    void testExportWithLoggingConfiguration_populatesCredentialsFromServiceKey() {
+    void testExportWithLoggingConfigurationPopulatesCredentialsFromServiceKey() {
         when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(
             buildServiceKey(SERVICE_KEY_NAME, SERVICE_KEY_CREDENTIALS));
         LoggingConfiguration incomingConfig = buildIncomingConfig(true);
@@ -310,7 +311,7 @@ class LoggingConfigurationBuilderTest {
     }
 
     @Test
-    void testExportWithLoggingConfiguration_setsOperationIdAndSpaceIdFromContext() {
+    void testExportWithLoggingConfigurationSetsOperationIdAndSpaceIdFromContext() {
         when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(
             buildServiceKey(SERVICE_KEY_NAME, SERVICE_KEY_CREDENTIALS));
         LoggingConfiguration incomingConfig = buildIncomingConfig(true);
@@ -323,10 +324,152 @@ class LoggingConfigurationBuilderTest {
     }
 
     @Test
-    void testExportWithLoggingConfiguration_throwsWhenMissingCredentialInServiceKey() {
+    void testExportWithLoggingConfigurationThrowsWhenMissingCredentialInServiceKey() {
         Map<String, Object> incompleteCredentials = Map.of("ingest-mtls-endpoint", "https://cls.example.com");
         when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(buildServiceKey(SERVICE_KEY_NAME, incompleteCredentials));
         LoggingConfiguration incomingConfig = buildIncomingConfig(true);
+
+        assertThrows(SLException.class, () -> calculator.getCredentialsFromServiceKey(incomingConfig, context));
+    }
+
+    @Test
+    void testExportWithLoggingConfigurationDefaultCredentialsSourceIsServiceKey() {
+        when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(
+            buildServiceKey(SERVICE_KEY_NAME, SERVICE_KEY_CREDENTIALS));
+        LoggingConfiguration incomingConfig = buildIncomingConfig(true);
+
+        LoggingConfiguration result = calculator.getCredentialsFromServiceKey(incomingConfig, context);
+
+        assertNotNull(result);
+        assertEquals(LoggingConfiguration.CREDENTIALS_SOURCE_SERVICE_KEY, result.getCredentialsSource());
+        verify(client, never()).getUserProvidedServiceInstanceParameters(any());
+    }
+
+    // --- buildConfigurationFromResource(Resource) with a user-provided-service source ---
+
+    @Test
+    void testExportWithResourceUserProvidedServicePopulatesCredentialsAndSource() {
+        CloudServiceInstance serviceInstance = buildUserProvidedServiceInstance(SERVICE_INSTANCE);
+        when(client.getServiceInstance(SERVICE_INSTANCE, false)).thenReturn(serviceInstance);
+        when(client.getUserProvidedServiceInstanceParameters(serviceInstance.getGuid())).thenReturn(SERVICE_KEY_CREDENTIALS);
+        Resource resource = buildUserProvidedServiceResource(SERVICE_INSTANCE, true);
+
+        LoggingConfiguration result = calculator.buildConfigurationFromResource(resource);
+
+        assertNotNull(result);
+        assertEquals("https://cls.example.com", result.getEndpointUrl());
+        assertEquals("server-ca-cert", result.getServerCa());
+        assertEquals("client-cert", result.getClientCert());
+        assertEquals("client-key", result.getClientKey());
+        assertEquals(LoggingConfiguration.CREDENTIALS_SOURCE_USER_PROVIDED_SERVICE, result.getCredentialsSource());
+    }
+
+    @Test
+    void testExportWithResourceUserProvidedServiceDoesNotCallServiceKey() {
+        CloudServiceInstance serviceInstance = buildUserProvidedServiceInstance(SERVICE_INSTANCE);
+        when(client.getServiceInstance(SERVICE_INSTANCE, false)).thenReturn(serviceInstance);
+        when(client.getUserProvidedServiceInstanceParameters(serviceInstance.getGuid())).thenReturn(SERVICE_KEY_CREDENTIALS);
+        Resource resource = buildUserProvidedServiceResource(SERVICE_INSTANCE, true);
+
+        calculator.buildConfigurationFromResource(resource);
+
+        verify(client, never()).getServiceKey(anyString(), anyString());
+    }
+
+    @Test
+    void testExportWithResourceUserProvidedServiceReturnsNullWhenServiceInstanceMissingAndFailSafe() {
+        when(client.getServiceInstance(SERVICE_INSTANCE, false)).thenReturn(null);
+        Resource resource = buildUserProvidedServiceResource(SERVICE_INSTANCE, true);
+
+        LoggingConfiguration result = calculator.buildConfigurationFromResource(resource);
+
+        assertNull(result);
+    }
+
+    @Test
+    void testExportWithResourceUserProvidedServiceThrowsWhenServiceInstanceMissingAndNotFailSafe() {
+        when(client.getServiceInstance(SERVICE_INSTANCE, false)).thenReturn(null);
+        Resource resource = buildUserProvidedServiceResource(SERVICE_INSTANCE, false);
+
+        assertThrows(SLException.class, () -> calculator.buildConfigurationFromResource(resource));
+    }
+
+    @Test
+    void testExportWithResourceUserProvidedServiceReturnsNullWhenCredentialsEmptyAndFailSafe() {
+        CloudServiceInstance serviceInstance = buildUserProvidedServiceInstance(SERVICE_INSTANCE);
+        when(client.getServiceInstance(SERVICE_INSTANCE, false)).thenReturn(serviceInstance);
+        when(client.getUserProvidedServiceInstanceParameters(serviceInstance.getGuid())).thenReturn(Map.of());
+        Resource resource = buildUserProvidedServiceResource(SERVICE_INSTANCE, true);
+
+        LoggingConfiguration result = calculator.buildConfigurationFromResource(resource);
+
+        assertNull(result);
+    }
+
+    @Test
+    void testExportWithResourceUserProvidedServiceThrowsWhenCredentialsEmptyAndNotFailSafe() {
+        CloudServiceInstance serviceInstance = buildUserProvidedServiceInstance(SERVICE_INSTANCE);
+        when(client.getServiceInstance(SERVICE_INSTANCE, false)).thenReturn(serviceInstance);
+        when(client.getUserProvidedServiceInstanceParameters(serviceInstance.getGuid())).thenReturn(Map.of());
+        Resource resource = buildUserProvidedServiceResource(SERVICE_INSTANCE, false);
+
+        assertThrows(SLException.class, () -> calculator.buildConfigurationFromResource(resource));
+    }
+
+    @Test
+    void testExportWithResourceUserProvidedServiceReturnsNullWhenCredentialsNullAndFailSafe() {
+        CloudServiceInstance serviceInstance = buildUserProvidedServiceInstance(SERVICE_INSTANCE);
+        when(client.getServiceInstance(SERVICE_INSTANCE, false)).thenReturn(serviceInstance);
+        when(client.getUserProvidedServiceInstanceParameters(serviceInstance.getGuid())).thenReturn(null);
+        Resource resource = buildUserProvidedServiceResource(SERVICE_INSTANCE, true);
+
+        LoggingConfiguration result = calculator.buildConfigurationFromResource(resource);
+
+        assertNull(result);
+    }
+
+    @Test
+    void testExportWithResourceUserProvidedServiceReturnsNullWhenServiceInstanceLookupFailsAndFailSafe() {
+        when(client.getServiceInstance(SERVICE_INSTANCE, false)).thenThrow(new CloudOperationException(HttpStatus.NOT_FOUND));
+        Resource resource = buildUserProvidedServiceResource(SERVICE_INSTANCE, true);
+
+        LoggingConfiguration result = calculator.buildConfigurationFromResource(resource);
+
+        assertNull(result);
+    }
+
+    // --- getCredentialsFromServiceKey(LoggingConfiguration, context): UPS re-fetch dispatch ---
+
+    @Test
+    void testExportWithLoggingConfigurationUserProvidedServiceReReadsFromUserProvidedService() {
+        CloudServiceInstance serviceInstance = buildUserProvidedServiceInstance(SERVICE_INSTANCE);
+        when(client.getServiceInstance(SERVICE_INSTANCE, false)).thenReturn(serviceInstance);
+        when(client.getUserProvidedServiceInstanceParameters(serviceInstance.getGuid())).thenReturn(SERVICE_KEY_CREDENTIALS);
+        LoggingConfiguration incomingConfig = buildUserProvidedIncomingConfig(true);
+
+        LoggingConfiguration result = calculator.getCredentialsFromServiceKey(incomingConfig, context);
+
+        assertNotNull(result);
+        assertEquals("https://cls.example.com", result.getEndpointUrl());
+        assertEquals("client-cert", result.getClientCert());
+        assertEquals(LoggingConfiguration.CREDENTIALS_SOURCE_USER_PROVIDED_SERVICE, result.getCredentialsSource());
+        verify(client, never()).getServiceKey(anyString(), anyString());
+    }
+
+    @Test
+    void testExportWithLoggingConfigurationUserProvidedServiceReturnsNullWhenMissingAndFailSafe() {
+        when(client.getServiceInstance(SERVICE_INSTANCE, false)).thenReturn(null);
+        LoggingConfiguration incomingConfig = buildUserProvidedIncomingConfig(true);
+
+        LoggingConfiguration result = calculator.getCredentialsFromServiceKey(incomingConfig, context);
+
+        assertNull(result);
+    }
+
+    @Test
+    void testExportWithLoggingConfigurationUserProvidedServiceThrowsWhenMissingAndNotFailSafe() {
+        when(client.getServiceInstance(SERVICE_INSTANCE, false)).thenReturn(null);
+        LoggingConfiguration incomingConfig = buildUserProvidedIncomingConfig(false);
 
         assertThrows(SLException.class, () -> calculator.getCredentialsFromServiceKey(incomingConfig, context));
     }
@@ -360,6 +503,35 @@ class LoggingConfigurationBuilderTest {
                                             .targetSpace(SPACE_NAME)
                                             .logLevel(LogLevel.INFO)
                                             .isFailSafe(failSafe)
+                                            .build();
+    }
+
+    private static LoggingConfiguration buildUserProvidedIncomingConfig(boolean failSafe) {
+        return ImmutableLoggingConfiguration.builder()
+                                            .serviceInstanceName(SERVICE_INSTANCE)
+                                            .targetOrg(ORG_NAME)
+                                            .targetSpace(SPACE_NAME)
+                                            .logLevel(LogLevel.INFO)
+                                            .isFailSafe(failSafe)
+                                            .credentialsSource(LoggingConfiguration.CREDENTIALS_SOURCE_USER_PROVIDED_SERVICE)
+                                            .build();
+    }
+
+    private static Resource buildUserProvidedServiceResource(String serviceInstanceName, boolean optional) {
+        return Resource.createV3()
+                       .setName("cls-resource")
+                       .setOptional(optional)
+                       .setParameters(Map.of(SupportedParameters.SERVICE_NAME, serviceInstanceName,
+                                             SupportedParameters.CREDENTIALS_SOURCE,
+                                             LoggingConfiguration.CREDENTIALS_SOURCE_USER_PROVIDED_SERVICE));
+    }
+
+    private static CloudServiceInstance buildUserProvidedServiceInstance(String name) {
+        return ImmutableCloudServiceInstance.builder()
+                                            .name(name)
+                                            .metadata(ImmutableCloudMetadata.builder()
+                                                                            .guid(UUID.randomUUID())
+                                                                            .build())
                                             .build();
     }
 
