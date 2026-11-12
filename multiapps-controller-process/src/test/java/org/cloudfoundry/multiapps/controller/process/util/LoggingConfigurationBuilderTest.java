@@ -324,10 +324,35 @@ class LoggingConfigurationBuilderTest {
     }
 
     @Test
-    void testExportWithLoggingConfigurationThrowsWhenMissingCredentialInServiceKey() {
+    void testExportWithLoggingConfigurationReturnsNullWhenMissingCredentialInServiceKeyAndFailSafe() {
         Map<String, Object> incompleteCredentials = Map.of("ingest-mtls-endpoint", "https://cls.example.com");
         when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(buildServiceKey(SERVICE_KEY_NAME, incompleteCredentials));
         LoggingConfiguration incomingConfig = buildIncomingConfig(true);
+
+        assertNull(calculator.getCredentialsFromServiceKey(incomingConfig, context));
+    }
+
+    @Test
+    void testExportWithLoggingConfigurationThrowsWhenMissingCredentialInServiceKeyAndNotFailSafe() {
+        Map<String, Object> incompleteCredentials = Map.of("ingest-mtls-endpoint", "https://cls.example.com");
+        when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(buildServiceKey(SERVICE_KEY_NAME, incompleteCredentials));
+        LoggingConfiguration incomingConfig = buildIncomingConfig(false);
+
+        assertThrows(SLException.class, () -> calculator.getCredentialsFromServiceKey(incomingConfig, context));
+    }
+
+    @Test
+    void testExportWithLoggingConfigurationReturnsNullWhenNullCredentialsInServiceKeyAndFailSafe() {
+        when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(buildServiceKey(SERVICE_KEY_NAME, null));
+        LoggingConfiguration incomingConfig = buildIncomingConfig(true);
+
+        assertNull(calculator.getCredentialsFromServiceKey(incomingConfig, context));
+    }
+
+    @Test
+    void testExportWithLoggingConfigurationThrowsWhenNullCredentialsInServiceKeyAndNotFailSafe() {
+        when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(buildServiceKey(SERVICE_KEY_NAME, null));
+        LoggingConfiguration incomingConfig = buildIncomingConfig(false);
 
         assertThrows(SLException.class, () -> calculator.getCredentialsFromServiceKey(incomingConfig, context));
     }
@@ -436,6 +461,62 @@ class LoggingConfigurationBuilderTest {
         LoggingConfiguration result = calculator.buildConfigurationFromResource(resource);
 
         assertNull(result);
+    }
+
+    @Test
+    void testExportWithResourceReturnsNullWhenNullCredentialsInServiceKeyAndFailSafe() {
+        when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(buildServiceKey(SERVICE_KEY_NAME, null));
+        Resource resource = buildResource(SERVICE_INSTANCE, SERVICE_KEY_NAME, true);
+
+        assertNull(calculator.buildConfigurationFromResource(resource));
+    }
+
+    @Test
+    void testExportWithResourceThrowsWhenNullCredentialsInServiceKeyAndNotFailSafe() {
+        when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(buildServiceKey(SERVICE_KEY_NAME, null));
+        Resource resource = buildResource(SERVICE_INSTANCE, SERVICE_KEY_NAME, false);
+
+        assertThrows(SLException.class, () -> calculator.buildConfigurationFromResource(resource));
+    }
+
+    @Test
+    void testExportWithResourceReturnsNullWhenMissingCredentialInServiceKeyAndFailSafe() {
+        Map<String, Object> incompleteCredentials = Map.of("ingest-mtls-endpoint", "https://cls.example.com");
+        when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(buildServiceKey(SERVICE_KEY_NAME, incompleteCredentials));
+        Resource resource = buildResource(SERVICE_INSTANCE, SERVICE_KEY_NAME, true);
+
+        assertNull(calculator.buildConfigurationFromResource(resource));
+    }
+
+    @Test
+    void testExportWithResourceThrowsWhenMissingCredentialInServiceKeyAndNotFailSafe() {
+        Map<String, Object> incompleteCredentials = Map.of("ingest-mtls-endpoint", "https://cls.example.com");
+        when(client.getServiceKey(SERVICE_INSTANCE, SERVICE_KEY_NAME)).thenReturn(buildServiceKey(SERVICE_KEY_NAME, incompleteCredentials));
+        Resource resource = buildResource(SERVICE_INSTANCE, SERVICE_KEY_NAME, false);
+
+        assertThrows(SLException.class, () -> calculator.buildConfigurationFromResource(resource));
+    }
+
+    @Test
+    void testExportWithResourceUserProvidedServiceReturnsNullWhenMissingCredentialAndFailSafe() {
+        Map<String, Object> incompleteCredentials = Map.of("ingest-mtls-endpoint", "https://cls.example.com");
+        CloudServiceInstance serviceInstance = buildUserProvidedServiceInstance(SERVICE_INSTANCE);
+        when(client.getServiceInstance(SERVICE_INSTANCE, false)).thenReturn(serviceInstance);
+        when(client.getUserProvidedServiceInstanceParameters(serviceInstance.getGuid())).thenReturn(incompleteCredentials);
+        Resource resource = buildUserProvidedServiceResource(SERVICE_INSTANCE, true);
+
+        assertNull(calculator.buildConfigurationFromResource(resource));
+    }
+
+    @Test
+    void testExportWithResourceUserProvidedServiceThrowsWhenMissingCredentialAndNotFailSafe() {
+        Map<String, Object> incompleteCredentials = Map.of("ingest-mtls-endpoint", "https://cls.example.com");
+        CloudServiceInstance serviceInstance = buildUserProvidedServiceInstance(SERVICE_INSTANCE);
+        when(client.getServiceInstance(SERVICE_INSTANCE, false)).thenReturn(serviceInstance);
+        when(client.getUserProvidedServiceInstanceParameters(serviceInstance.getGuid())).thenReturn(incompleteCredentials);
+        Resource resource = buildUserProvidedServiceResource(SERVICE_INSTANCE, false);
+
+        assertThrows(SLException.class, () -> calculator.buildConfigurationFromResource(resource));
     }
 
     // --- getCredentialsFromServiceKey(LoggingConfiguration, context): UPS re-fetch dispatch ---
