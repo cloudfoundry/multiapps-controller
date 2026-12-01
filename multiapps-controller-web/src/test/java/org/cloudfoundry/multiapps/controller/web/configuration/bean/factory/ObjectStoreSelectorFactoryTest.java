@@ -139,7 +139,7 @@ class ObjectStoreSelectorFactoryTest {
     }
 
     @Test
-    void testObjectStoreCreationWhenEnvIsValidForAli() {
+    void testObjectStoreCreationWhenEnvIsValidForAli() throws Exception {
         mockCfService();
         when(applicationConfiguration.getObjectStoreClientType()).thenReturn(Constants.ALIBABA);
 
@@ -177,7 +177,7 @@ class ObjectStoreSelectorFactoryTest {
     }
 
     @Test
-    void testObjectStoreCreationFallsBackToNextProviderWhenFirstFails() {
+    void testObjectStoreCreationFallsBackToNextProviderWhenFirstFails() throws Exception {
         mockCfService();
         when(applicationConfiguration.getObjectStoreClientType()).thenReturn(null);
         doThrow(new IllegalStateException("AWS connection failed")).when(awsS3ObjectStoreFileStorage)
@@ -261,7 +261,7 @@ class ObjectStoreSelectorFactoryTest {
     }
 
     @Test
-    void testObjectStoreCreationWhenAllProvidersFail() {
+    void testObjectStoreCreationWhenAllProvidersFail() throws Exception {
         mockCfService();
         doThrow(new IllegalStateException("Cannot create object store")).when(awsS3ObjectStoreFileStorage)
                                                                         .testConnection();
