@@ -35,6 +35,7 @@ import com.aliyun.oss.model.OSSObjectSummary;
 import com.aliyun.oss.model.ObjectListing;
 import com.aliyun.oss.model.ObjectMetadata;
 import com.aliyun.oss.model.PutObjectRequest;
+import org.cloudfoundry.multiapps.common.util.MiscUtil;
 import org.cloudfoundry.multiapps.controller.persistence.Messages;
 import org.cloudfoundry.multiapps.controller.persistence.model.FileEntry;
 import org.cloudfoundry.multiapps.controller.persistence.monitoring.UploadDurationTracker;
@@ -67,16 +68,16 @@ public class AliObjectStoreFileStorage extends ObjectStoreFileStorage {
     protected OSS createOssClient(Map<String, Object> credentials) {
         String accessKeyId = (String) credentials.get(CredentialKeys.ACCESS_KEY_ID);
         String secretAccessKey = (String) credentials.get(CredentialKeys.SECRET_ACCESS_KEY);
-        String region = ((String) credentials.get(CredentialKeys.REGION)).substring(
-            4); // so we can remove the "oss-" part, because it does not work with V4 signing
+        String region = ((String) credentials.get(CredentialKeys.REGION)).replace("-oss",
+                                                                                  ""); // so we can remove the "oss-" part, because it does not work with V4 signing
 
         ClientBuilderConfiguration config = new ClientBuilderConfiguration();
         config.setProtocol(Protocol.HTTPS);
         config.setSignatureVersion(SignVersion.V4);
-        config.setConnectionTimeout((int) ObjectStoreConstants.ALI_OBJECT_STORE_CONNECTION_TIMEOUT_CONFIG_IN_SECONDS.toMillis());
-        config.setSocketTimeout((int) ObjectStoreConstants.ALI_OBJECT_STORE_SOCKET_TIMEOUT_CONFIG_IN_MINUTES.toMillis());
+        config.setConnectionTimeout(MiscUtil.cast(ObjectStoreConstants.ALI_OBJECT_STORE_CONNECTION_TIMEOUT_CONFIG_IN_SECONDS.toMillis()));
+        config.setSocketTimeout(MiscUtil.cast(ObjectStoreConstants.ALI_OBJECT_STORE_SOCKET_TIMEOUT_CONFIG_IN_MINUTES.toMillis()));
         config.setRequestTimeoutEnabled(true);
-        config.setRequestTimeout((int) ObjectStoreConstants.ALI_OBJECT_STORE_REQUEST_TIMEOUT_CONFIG_IN_MINUTES.toMillis());
+        config.setRequestTimeout(MiscUtil.cast(ObjectStoreConstants.ALI_OBJECT_STORE_REQUEST_TIMEOUT_CONFIG_IN_MINUTES.toMillis()));
         config.setMaxErrorRetry(ObjectStoreConstants.ALI_OBJECT_STORE_MAX_ERROR_RETRY_CONFIG);
 
         DefaultCredentialProvider credentialProvider = new DefaultCredentialProvider(accessKeyId, secretAccessKey);
@@ -109,19 +110,12 @@ public class AliObjectStoreFileStorage extends ObjectStoreFileStorage {
     @Override
     public void addFile(FileEntry fileEntry, InputStream content) throws FileStorageException {
         Instant startTime = Instant.now();
-        long fileSize = fileEntry.getSize()
-                                 .longValue();
-
-        ObjectMetadata metadata = new ObjectMetadata();
-        metadata.setContentLength(fileSize);
-        metadata.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
-        metadata.setContentDisposition(fileEntry.getName());
-        metadata.setUserMetadata(ObjectStoreMapper.createFileEntryMetadata(fileEntry));
-
+        ObjectMetadata metadata = buildObjectMetadata(fileEntry);
         PutObjectRequest request = new PutObjectRequest(bucketName, fileEntry.getId(), content, metadata);
+
         try {
             ossClient.putObject(request);
-            LOGGER.debug(MessageFormat.format(Messages.STORED_FILE_0_WITH_SIZE_1, fileEntry.getId(), fileSize));
+            LOGGER.debug(MessageFormat.format(Messages.STORED_FILE_0_WITH_SIZE_1, fileEntry.getId(), metadata.getContentLength()));
 
             uploadDurationTracker.recordObjectStoreUpload(getElapsedTimeInMillis(startTime), false);
             LOGGER.info(MessageFormat.format(Messages.TIME_ELAPSED_FOR_ALI_OS_UPLOAD_0_IN_MILLIS, getElapsedTimeInMillis(startTime)));
@@ -136,7 +130,7 @@ public class AliObjectStoreFileStorage extends ObjectStoreFileStorage {
     }
 
     @Override
-    public List<FileEntry> getFileEntriesWithoutContent(List<FileEntry> fileEntries) {
+    public List<FileEntry> getFileEntriesWithoutContent(List<FileEntry> fileEntries) throws FileStorageException {
         Set<String> existingKeys = listAllObjectKeys();
 
         return fileEntries.stream()
@@ -150,25 +144,25 @@ public class AliObjectStoreFileStorage extends ObjectStoreFileStorage {
     }
 
     @Override
-    public void deleteFile(String id, String space) {
+    public void deleteFile(String id, String space) throws FileStorageException {
         try {
             ossClient.deleteObject(bucketName, id);
             LOGGER.debug(MessageFormat.format(Messages.DELETED_FILE_WITH_ID_0_AND_SPACE_1, id, space));
         } catch (OSSException | ClientException e) {
             LOGGER.error(MessageFormat.format(Messages.ALI_OBJECT_STORE_OPERATION_0_FAILED_FOR_KEY_1, "deleteObject", id, describe(e)));
-            throw e;
+            throw new FileStorageException(e);
         }
     }
 
     @Override
-    public void deleteFilesBySpaceIds(List<String> spaceIds) {
+    public void deleteFilesBySpaceIds(List<String> spaceIds) throws FileStorageException {
         int deletedFiles = deleteByFilterAndCount((key, metadata) -> ObjectStoreFilter.filterBySpaceIds(metadata, spaceIds));
 
         LOGGER.debug(MessageFormat.format(Messages.DELETED_0_FILES_WITH_SPACEIDS_1, deletedFiles, spaceIds));
     }
 
     @Override
-    public void deleteFilesBySpaceAndNamespace(String space, String namespace) {
+    public void deleteFilesBySpaceAndNamespace(String space, String namespace) throws FileStorageException {
         int deletedFiles = deleteByFilterAndCount(
             (key, metadata) -> ObjectStoreFilter.filterBySpaceAndNamespace(metadata, space, namespace));
 
@@ -176,7 +170,7 @@ public class AliObjectStoreFileStorage extends ObjectStoreFileStorage {
     }
 
     @Override
-    public int deleteFilesModifiedBefore(LocalDateTime modificationTime) {
+    public int deleteFilesModifiedBefore(LocalDateTime modificationTime) throws FileStorageException {
         int deletedFiles = deleteByFilterAndCount((key, metadata) -> ObjectStoreFilter.filterByModificationTime(metadata, key,
                                                                                                                 modificationTime));
 
@@ -228,13 +222,13 @@ public class AliObjectStoreFileStorage extends ObjectStoreFileStorage {
     }
 
     @Override
-    public void testConnection() {
+    public void testConnection() throws FileStorageException {
         try {
             ossClient.doesBucketExist(bucketName);
         } catch (OSSException | ClientException e) {
             LOGGER.error(MessageFormat.format(Messages.ALI_OBJECT_STORE_CONNECTION_TEST_FAILED_FOR_BUCKET_0_ENDPOINT_1, bucketName,
                                               endpoint, describe(e)));
-            throw e;
+            throw new FileStorageException(e);
         }
     }
 
@@ -250,7 +244,7 @@ public class AliObjectStoreFileStorage extends ObjectStoreFileStorage {
             ossObject = ossClient.getObject(request);
         } catch (OSSException | ClientException e) {
             LOGGER.error(MessageFormat.format(Messages.ALI_OBJECT_STORE_OPERATION_0_FAILED_FOR_KEY_1, "getObject", id, describe(e)));
-            throw e;
+            throw new FileStorageException(e);
         }
 
         if (ossObject == null) {
@@ -260,7 +254,7 @@ public class AliObjectStoreFileStorage extends ObjectStoreFileStorage {
         return ossObject.getObjectContent();
     }
 
-    private int deleteByFilterAndCount(BiPredicate<String, Map<String, String>> predicate) {
+    private int deleteByFilterAndCount(BiPredicate<String, Map<String, String>> predicate) throws FileStorageException {
         List<String> toDelete = new ArrayList<>();
 
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -330,23 +324,31 @@ public class AliObjectStoreFileStorage extends ObjectStoreFileStorage {
         return deletedKeys.size();
     }
 
-    private void forEachPage(Consumer<List<OSSObjectSummary>> pageConsumer) {
-        ListObjectsRequest request = new ListObjectsRequest(bucketName);
-        ObjectListing listing;
-
+    private void forEachPage(Consumer<List<OSSObjectSummary>> pageConsumer) throws FileStorageException {
         try {
-            do {
-                listing = ossClient.listObjects(request);
-                pageConsumer.accept(listing.getObjectSummaries());
-                request.setMarker(listing.getNextMarker());
-            } while (listing.isTruncated());
+            paginateObjects(pageConsumer);
         } catch (OSSException | ClientException e) {
             LOGGER.error(MessageFormat.format(Messages.ALI_OBJECT_STORE_LISTING_FAILED_FOR_BUCKET_0, bucketName, describe(e)));
-            throw e;
+            throw new FileStorageException(e);
         }
     }
 
-    private Set<String> listAllObjectKeys() {
+    private void paginateObjects(Consumer<List<OSSObjectSummary>> pageConsumer) {
+        ListObjectsRequest request = new ListObjectsRequest(bucketName);
+        boolean hasNextPage = true;
+
+        while (hasNextPage) {
+            ObjectListing listing = ossClient.listObjects(request);
+            pageConsumer.accept(listing.getObjectSummaries());
+
+            hasNextPage = listing.isTruncated();
+            if (hasNextPage) {
+                request.setMarker(listing.getNextMarker());
+            }
+        }
+    }
+
+    private Set<String> listAllObjectKeys() throws FileStorageException {
         Set<String> keys = new HashSet<>();
         forEachPage(summaries -> summaries.stream()
                                           .map(OSSObjectSummary::getKey)
@@ -375,6 +377,19 @@ public class AliObjectStoreFileStorage extends ObjectStoreFileStorage {
         }
 
         return String.valueOf(throwable.getMessage());
+    }
+
+    private ObjectMetadata buildObjectMetadata(FileEntry fileEntry) {
+        long fileSize = fileEntry.getSize()
+                                 .longValue();
+
+        ObjectMetadata metadata = new ObjectMetadata();
+        metadata.setContentLength(fileSize);
+        metadata.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
+        metadata.setContentDisposition(fileEntry.getName());
+        metadata.setUserMetadata(ObjectStoreMapper.createFileEntryMetadata(fileEntry));
+
+        return metadata;
     }
 
     private static final class CredentialKeys {

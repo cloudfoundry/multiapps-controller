@@ -134,7 +134,7 @@ class AliObjectStoreFileStorageTest {
     }
 
     @Test
-    void testDeleteFileCallsDeleteObject() {
+    void testDeleteFileCallsDeleteObject() throws FileStorageException {
         fileStorage.deleteFile(TEST_ID, TEST_SPACE_ID);
 
         verify(ossClient, times(1)).deleteObject(BUCKET_NAME, TEST_ID);
@@ -172,22 +172,22 @@ class AliObjectStoreFileStorageTest {
         verify(ossClient, times(3)).deleteObjects(captor.capture());
 
         List<DeleteObjectsRequest> requests = captor.getAllValues();
-        assertEquals(1000, requests.get(0)
-                                   .getKeys()
-                                   .size());
-        assertEquals(1000, requests.get(1)
-                                   .getKeys()
-                                   .size());
+        assertEquals(DeleteObjectsRequest.DELETE_OBJECTS_ONETIME_LIMIT, requests.get(0)
+                                                                                .getKeys()
+                                                                                .size());
+        assertEquals(DeleteObjectsRequest.DELETE_OBJECTS_ONETIME_LIMIT, requests.get(1)
+                                                                                .getKeys()
+                                                                                .size());
         assertEquals(500, requests.get(2)
                                   .getKeys()
                                   .size());
 
         requests.forEach(request -> assertTrue(request.getKeys()
-                                                      .size() <= 1000));
+                                                      .size() <= DeleteObjectsRequest.DELETE_OBJECTS_ONETIME_LIMIT));
     }
 
     @Test
-    void testDeleteCountReflectsWhatObjectStoreConfirmed() {
+    void testDeleteCountReflectsWhatObjectStoreConfirmed() throws FileStorageException {
         when(ossClient.deleteObjects(any(DeleteObjectsRequest.class)))
             .thenReturn(new DeleteObjectsResult(List.of(TEST_ID)));
 
@@ -202,7 +202,7 @@ class AliObjectStoreFileStorageTest {
     }
 
     @Test
-    void testDeleteFilesBySpaceIdDeletesMatchingObjects() {
+    void testDeleteFilesBySpaceIdDeletesMatchingObjects() throws FileStorageException {
         mockListObjects(List.of(
             summaryWithMetadata(TEST_ID, TEST_SPACE_ID, NAMESPACE),
             summaryWithMetadata(TEST_ID_2, TEST_SPACE_ID_2, NAMESPACE)
@@ -221,7 +221,7 @@ class AliObjectStoreFileStorageTest {
     }
 
     @Test
-    void testDeleteFilesBySpaceAndNamespaceDeletesMatchingObjects() {
+    void testDeleteFilesBySpaceAndNamespaceDeletesMatchingObjects() throws FileStorageException {
         String otherNamespace = "other-namespace";
         mockListObjects(List.of(
             summaryWithMetadata(TEST_ID, TEST_SPACE_ID, NAMESPACE),
@@ -241,7 +241,7 @@ class AliObjectStoreFileStorageTest {
     }
 
     @Test
-    void testDeleteFilesModifiedBeforeDeletesOldFiles() {
+    void testDeleteFilesModifiedBeforeDeletesOldFiles() throws FileStorageException {
         long nowMillis = FILE_TIMESTAMP.atZone(ZoneId.systemDefault())
                                        .toInstant()
                                        .toEpochMilli();
@@ -310,7 +310,7 @@ class AliObjectStoreFileStorageTest {
     }
 
     @Test
-    void testTestConnectionCallsDoesBucketExist() {
+    void testTestConnectionCallsDoesBucketExist() throws FileStorageException {
         when(ossClient.doesBucketExist(BUCKET_NAME)).thenReturn(true);
 
         fileStorage.testConnection();
@@ -319,33 +319,33 @@ class AliObjectStoreFileStorageTest {
     }
 
     @Test
-    void testConnectionRethrowsClientExceptionOnNetworkFailure() {
+    void testConnectionRethrowsFileStorageExceptionOnNetworkFailure() {
         ClientException networkFailure = new ClientException("connect failed",
                                                              new UnknownHostException("oss-eu-central-1.aliyuncs.com"));
 
         when(ossClient.doesBucketExist(BUCKET_NAME)).thenThrow(networkFailure);
 
-        assertThrows(ClientException.class, () -> fileStorage.testConnection());
+        assertThrows(FileStorageException.class, () -> fileStorage.testConnection());
     }
 
     @Test
-    void testProcessFileContentRethrowsOssExceptionFromGetObject() {
+    void testProcessFileContentRethrowsFileStorageExceptionFromGetObject() {
         when(ossClient.getObject(any(GetObjectRequest.class))).thenThrow(new OSSException("access denied"));
 
-        assertThrows(OSSException.class,
+        assertThrows(FileStorageException.class,
                      () -> fileStorage.processFileContent(TEST_SPACE_ID, TEST_ID, stream -> null));
     }
 
     @Test
-    void testFilteredDeleteRethrowsClientExceptionFromListObjects() {
+    void testFilteredDeleteRethrowsFileStorageExceptionFromListObjects() {
         when(ossClient.listObjects(any(ListObjectsRequest.class)))
             .thenThrow(new ClientException("read timed out", new SocketTimeoutException("Read timed out")));
 
-        assertThrows(ClientException.class, () -> fileStorage.deleteFilesBySpaceIds(List.of(TEST_SPACE_ID)));
+        assertThrows(FileStorageException.class, () -> fileStorage.deleteFilesBySpaceIds(List.of(TEST_SPACE_ID)));
     }
 
     @Test
-    void testGetFileEntriesWithoutContentReturnsMissing() {
+    void testGetFileEntriesWithoutContentReturnsMissing() throws FileStorageException {
         mockListObjects(List.of(summaryWithKey(TEST_ID)));
 
         FileEntry existing = createFileEntry(TEST_SPACE_ID, TEST_ID);
@@ -366,7 +366,7 @@ class AliObjectStoreFileStorageTest {
     }
 
     @Test
-    void testListPaginatesUntilNotTruncated() {
+    void testListPaginatesUntilNotTruncated() throws FileStorageException {
         OSSObjectSummary summary1 = summaryWithMetadata(TEST_ID, TEST_SPACE_ID, NAMESPACE);
         OSSObjectSummary summary2 = summaryWithMetadata(TEST_ID_2, TEST_SPACE_ID, NAMESPACE);
 
@@ -396,7 +396,7 @@ class AliObjectStoreFileStorageTest {
     }
 
     @Test
-    void testEndpointDerivedFromHostWhenEndpointAbsent() {
+    void testEndpointDerivedFromHostWhenEndpointAbsent() throws FileStorageException {
         AliObjectStoreFileStorage storageWithHost = new AliObjectStoreFileStorage(
             Map.of("bucket", BUCKET_NAME, "host", "oss-eu-central-1.aliyuncs.com", "access_key_id", "k", "secret_access_key", "s"),
             uploadDurationTracker) {
@@ -419,6 +419,89 @@ class AliObjectStoreFileStorageTest {
             new AliObjectStoreFileStorage(
                 Map.of("bucket", BUCKET_NAME, "access_key_id", "k", "secret_access_key", "s"),
                 uploadDurationTracker));
+    }
+
+    @Test
+    void testAddFileThrowsFileStorageExceptionOnOssException() {
+        when(ossClient.putObject(any(PutObjectRequest.class))).thenThrow(new OSSException("quota exceeded"));
+        FileEntry fileEntry = createFileEntry(TEST_SPACE_ID, TEST_ID);
+
+        assertThrows(FileStorageException.class, () -> fileStorage.addFile(fileEntry, inputStream));
+        verify(uploadDurationTracker, times(1)).recordObjectStoreUpload(any(long.class), any(boolean.class));
+    }
+
+    @Test
+    void testAddFileThrowsFileStorageExceptionOnClientException() {
+        when(ossClient.putObject(any(PutObjectRequest.class)))
+            .thenThrow(new ClientException("network error", new SocketTimeoutException("timed out")));
+        FileEntry fileEntry = createFileEntry(TEST_SPACE_ID, TEST_ID);
+
+        assertThrows(FileStorageException.class, () -> fileStorage.addFile(fileEntry, inputStream));
+    }
+
+    @Test
+    void testDeleteFileThrowsFileStorageExceptionOnOssException() {
+        when(ossClient.deleteObject(BUCKET_NAME, TEST_ID)).thenThrow(new OSSException("access denied"));
+
+        assertThrows(FileStorageException.class, () -> fileStorage.deleteFile(TEST_ID, TEST_SPACE_ID));
+    }
+
+    @Test
+    void testCountActuallyDeletedFilesReturnsZeroWhenDeletedObjectsListIsNull() throws FileStorageException {
+        when(ossClient.deleteObjects(any(DeleteObjectsRequest.class)))
+            .thenReturn(new DeleteObjectsResult(null));
+
+        mockListObjects(List.of(summaryWithMetadata(TEST_ID, TEST_SPACE_ID, NAMESPACE)));
+
+        int deleted = fileStorage.deleteFilesModifiedBefore(LocalDateTime.of(2099, Month.JANUARY, 1, 0, 0));
+
+        assertEquals(0, deleted);
+    }
+
+    @Test
+    void testFetchMetadataAndFilterSkipsKeyWhenUserMetadataIsNull() throws FileStorageException {
+        OSSObjectSummary summary = summaryWithKey(TEST_ID);
+        ObjectMetadata metaWithNullUserData = new ObjectMetadata();
+        when(ossClient.getObjectMetadata(BUCKET_NAME, TEST_ID)).thenReturn(metaWithNullUserData);
+        mockListObjects(List.of(summary));
+
+        fileStorage.deleteFilesBySpaceIds(List.of(TEST_SPACE_ID));
+
+        verify(ossClient, never()).deleteObjects(any());
+    }
+
+    @Test
+    void testFetchMetadataAndFilterSkipsKeyOnOssException() throws FileStorageException {
+        OSSObjectSummary summary = summaryWithKey(TEST_ID);
+        when(ossClient.getObjectMetadata(BUCKET_NAME, TEST_ID)).thenThrow(new OSSException("forbidden"));
+        mockListObjects(List.of(summary));
+
+        fileStorage.deleteFilesBySpaceIds(List.of(TEST_SPACE_ID));
+
+        verify(ossClient, never()).deleteObjects(any());
+    }
+
+    @Test
+    void testOpenInputStreamThrowsWhenObjectIsNull() {
+        when(ossClient.getObject(any(GetObjectRequest.class))).thenReturn(null);
+
+        assertThrows(FileStorageException.class, () -> fileStorage.openInputStream(TEST_SPACE_ID, TEST_ID));
+    }
+
+    @Test
+    void testOpenInputStreamThrowsOnOssException() {
+        when(ossClient.getObject(any(GetObjectRequest.class))).thenThrow(new OSSException("not found"));
+
+        assertThrows(FileStorageException.class, () -> fileStorage.openInputStream(TEST_SPACE_ID, TEST_ID));
+    }
+
+    @Test
+    void testProcessArchiveEntryContentThrowsWhenObjectIsNull() {
+        when(ossClient.getObject(any(GetObjectRequest.class))).thenReturn(null);
+        FileContentToProcess contentToProcess = buildFileContentToProcess(TEST_SPACE_ID, TEST_ID, 0L, 10L);
+
+        assertThrows(FileStorageException.class,
+                     () -> fileStorage.processArchiveEntryContent(contentToProcess, stream -> null));
     }
 
     private FileEntry createFileEntry(String space, String id) {
