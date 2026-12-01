@@ -18,7 +18,7 @@ public interface FileStorage {
 
     void deleteFilesBySpaceIds(List<String> spaceIds) throws FileStorageException;
 
-    void deleteFilesBySpaceAndNamespace(String space, String namespace);
+    void deleteFilesBySpaceAndNamespace(String space, String namespace) throws FileStorageException;
 
     int deleteFilesModifiedBefore(LocalDateTime modificationTime) throws FileStorageException;
 
@@ -29,7 +29,7 @@ public interface FileStorage {
     /**
      * Executes a simple call to Object Store to validate it operates properly, otherwise throws runtime exception
      */
-    void testConnection();
+    void testConnection() throws FileStorageException;
 
     void deleteFilesByIds(List<String> fileIds) throws FileStorageException;
 
