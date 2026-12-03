@@ -10,6 +10,7 @@ import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
@@ -176,7 +177,9 @@ public class BuildCloudUndeployModelStep extends SyncFlowableStep {
 
     private List<DeployedMtaServiceKey> getServiceKeysToDelete(ProcessContext context, List<DeployedMtaServiceKey> serviceKeys) {
         List<DeployedMtaServiceKey> scheduledServiceKeysForDeletion = context.getVariable(Variables.SERVICE_KEYS_TO_DELETE);
-        return ListUtils.union(scheduledServiceKeysForDeletion, serviceKeys);
+        return Stream.concat(scheduledServiceKeysForDeletion.stream(), serviceKeys.stream())
+                     .distinct()
+                     .toList();
     }
 
     private List<String> computeServicesToDelete(ProcessContext context, List<DeployedMtaApplication> appsWithoutChange,
