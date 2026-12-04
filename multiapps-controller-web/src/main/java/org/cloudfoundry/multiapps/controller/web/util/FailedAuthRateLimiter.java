@@ -26,8 +26,8 @@ import org.slf4j.LoggerFactory;
 public class FailedAuthRateLimiter {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(FailedAuthRateLimiter.class);
-    private static final Duration REFILL_PERIOD = Duration.ofHours(1);
-    private static final long TOKENS_PER_ATTEMPT = 1;
+    private static final Duration REFILL_PERIOD = RateLimiterConstants.REFILL_PERIOD;
+    private static final long TOKENS_PER_ATTEMPT = RateLimiterConstants.TOKENS_PER_OPERATION;
 
     private final ApplicationConfiguration applicationConfiguration;
     private final BucketStore bucketStore;
@@ -45,9 +45,9 @@ public class FailedAuthRateLimiter {
     }
 
     /**
-     * Rejects the request if the caller has already exhausted the configured limit, without consuming a token. This is a pre-check run before
-     * any expensive downstream work (such as a live token exchange), so that a caller who is already over the limit is turned away cheaply. The
-     * username may be {@code null} when it cannot be determined, in which case only the per-IP bucket is inspected.
+     * Rejects the request if the caller has already exhausted the configured limit, without consuming a token. This is a pre-check run
+     * before any expensive downstream work (such as a live token exchange), so that a caller who is already over the limit is turned away
+     * cheaply. The username may be {@code null} when it cannot be determined, in which case only the per-IP bucket is inspected.
      */
     public void checkAllowed(String ip, String username) {
         if (!applicationConfiguration.isFailedAuthRateLimitingEnabled()) {
@@ -67,6 +67,10 @@ public class FailedAuthRateLimiter {
     public void recordFailedAttempt(String ip, String username) {
         if (!applicationConfiguration.isFailedAuthRateLimitingEnabled()) {
             return;
+        }
+        checkIpAllowed(ip);
+        if (username != null) {
+            checkUserAllowed(username);
         }
         consumeIpToken(ip);
         if (username != null) {

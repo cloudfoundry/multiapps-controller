@@ -2,23 +2,22 @@ package org.cloudfoundry.multiapps.controller.web.util;
 
 import jakarta.inject.Named;
 import jakarta.servlet.http.HttpServletRequest;
-import org.cloudfoundry.multiapps.controller.web.Constants;
 
 /**
- * Resolves the client IP address for rate limiting. Prefers the {@code X-CF-True-Client-IP} header injected by the platform router and
- * falls back to the transport-level remote address when the header is absent or blank.
+ * Resolves the client IP address for rate limiting. Uses the last entry of {@code X-Forwarded-For}, which the CF Gorouter always appends
+ * and which cannot be forged by the client (a client can prepend fake IPs, but cannot control the entry Gorouter adds). Falls back to the
+ * transport-level remote address when the header is absent.
  */
 @Named
 public class ClientIpResolver {
 
+    private static final String X_FORWARDED_FOR = "X-Forwarded-For";
+
     public String resolve(HttpServletRequest request) {
-        // The header is trusted only because the platform edge router injects it and overwrites any
-        // value sent by the client. If that guarantee does not hold, a caller could spoof this header to
-        // evade per-IP rate limiting. Do not remove the getRemoteAddr() fallback, which is the only
-        // non-spoofable source when the trusted header is absent.
-        String trueClientIp = request.getHeader(Constants.X_CF_TRUE_CLIENT_IP_HEADER);
-        if (trueClientIp != null && !trueClientIp.isBlank()) {
-            return trueClientIp;
+        String xff = request.getHeader(X_FORWARDED_FOR);
+        if (xff != null && !xff.isBlank()) {
+            String[] parts = xff.split(",");
+            return parts[parts.length - 1].trim();
         }
         return request.getRemoteAddr();
     }

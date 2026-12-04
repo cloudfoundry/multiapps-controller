@@ -18,6 +18,7 @@ import org.cloudfoundry.multiapps.controller.core.util.UserInfo;
 import org.cloudfoundry.multiapps.controller.web.Messages;
 import org.cloudfoundry.multiapps.controller.web.util.ClientIpResolver;
 import org.cloudfoundry.multiapps.controller.web.util.FailedAuthRateLimiter;
+import org.cloudfoundry.multiapps.controller.web.util.OperationRateLimitExceededException;
 import org.cloudfoundry.multiapps.controller.web.util.TokenGenerator;
 import org.cloudfoundry.multiapps.controller.web.util.TokenGeneratorFactory;
 import org.slf4j.Logger;
@@ -85,8 +86,16 @@ public class AuthenticationLoaderFilter extends OncePerRequestFilter {
             TokenGenerator tokenGenerator = tokenGeneratorFactory.createGenerator(scheme);
             return tokenGenerator.generate(token);
         } catch (AuthenticationException | ResponseStatusException e) {
-            failedAuthRateLimiter.recordFailedAttempt(ip, username);
+            recordFailedAttemptPreservingCause(ip, username, e);
             throw e;
+        }
+    }
+
+    private void recordFailedAttemptPreservingCause(String ip, String username, RuntimeException cause) {
+        try {
+            failedAuthRateLimiter.recordFailedAttempt(ip, username);
+        } catch (OperationRateLimitExceededException rateLimitException) {
+            cause.addSuppressed(rateLimitException);
         }
     }
 

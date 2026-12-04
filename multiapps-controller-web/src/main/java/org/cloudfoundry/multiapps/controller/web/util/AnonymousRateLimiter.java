@@ -1,7 +1,5 @@
 package org.cloudfoundry.multiapps.controller.web.util;
 
-import java.time.Duration;
-
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.BucketConfiguration;
@@ -19,8 +17,8 @@ import org.cloudfoundry.multiapps.controller.process.util.BucketStore;
 @Named
 public class AnonymousRateLimiter {
 
-    private static final Duration REFILL_PERIOD = Duration.ofHours(1);
-    private static final long TOKENS_PER_REQUEST = 1;
+    private static final Duration REFILL_PERIOD = RateLimiterConstants.REFILL_PERIOD;
+    private static final long TOKENS_PER_REQUEST = RateLimiterConstants.TOKENS_PER_OPERATION;
 
     private final BucketStore bucketStore;
     private final int capacity;

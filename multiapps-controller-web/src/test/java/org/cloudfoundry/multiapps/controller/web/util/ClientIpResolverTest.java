@@ -1,7 +1,6 @@
 package org.cloudfoundry.multiapps.controller.web.util;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.cloudfoundry.multiapps.controller.web.Constants;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -27,9 +26,9 @@ class ClientIpResolverTest {
     }
 
     @Test
-    void usesTrueClientIpHeaderWhenPresent() {
-        Mockito.when(request.getHeader(Constants.X_CF_TRUE_CLIENT_IP_HEADER))
-               .thenReturn(CLIENT_IP);
+    void usesLastXForwardedForEntry() {
+        Mockito.when(request.getHeader("X-Forwarded-For"))
+               .thenReturn("1.2.3.4, 5.6.7.8, " + CLIENT_IP);
 
         assertEquals(CLIENT_IP, clientIpResolver.resolve(request));
 
@@ -38,8 +37,16 @@ class ClientIpResolverTest {
     }
 
     @Test
+    void usesSingleXForwardedForEntry() {
+        Mockito.when(request.getHeader("X-Forwarded-For"))
+               .thenReturn(CLIENT_IP);
+
+        assertEquals(CLIENT_IP, clientIpResolver.resolve(request));
+    }
+
+    @Test
     void fallsBackToRemoteAddrWhenHeaderAbsent() {
-        Mockito.when(request.getHeader(Constants.X_CF_TRUE_CLIENT_IP_HEADER))
+        Mockito.when(request.getHeader("X-Forwarded-For"))
                .thenReturn(null);
         Mockito.when(request.getRemoteAddr())
                .thenReturn(REMOTE_ADDR);
@@ -49,7 +56,7 @@ class ClientIpResolverTest {
 
     @Test
     void fallsBackToRemoteAddrWhenHeaderBlank() {
-        Mockito.when(request.getHeader(Constants.X_CF_TRUE_CLIENT_IP_HEADER))
+        Mockito.when(request.getHeader("X-Forwarded-For"))
                .thenReturn("   ");
         Mockito.when(request.getRemoteAddr())
                .thenReturn(REMOTE_ADDR);
