@@ -52,8 +52,16 @@ public class CollectCloudLoggingServiceParametersStep extends SyncFlowableStep {
         if (loggingConfiguration == null) {
             return StepPhase.DONE;
         }
+        getStepLogger().infoWithoutProgressMessage(Messages.CLOUD_LOGGING_EXPORT_CONFIGURED,
+                                                   loggingConfiguration.getServiceInstanceName());
+        logger.info(Messages.CLOUD_LOGGING_EXPORT_CONFIGURED, loggingConfiguration.getServiceInstanceName());
         List<OperationLogEntry> operationLogEntries = unsentProcessLogsProvider.getUnsentProcessLogs(loggingConfiguration);
-
+        if (!operationLogEntries.isEmpty()) {
+            getStepLogger().infoWithoutProgressMessage(Messages.CLOUD_LOGGING_FORWARDING_UNSENT_LOGS, operationLogEntries.size(),
+                                                       loggingConfiguration.getServiceInstanceName());
+            logger.info(Messages.CLOUD_LOGGING_FORWARDING_UNSENT_LOGS, operationLogEntries.size(),
+                        loggingConfiguration.getServiceInstanceName());
+        }
         for (OperationLogEntry operationLogEntry : operationLogEntries) {
             operationLogsExporter.sendLogsToCloudLoggingService(loggingConfiguration, operationLogEntry);
         }

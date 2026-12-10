@@ -192,6 +192,8 @@ public class LoggingConfigurationBuilder {
             return cloudServiceKey.get();
         }
         if (isFailSafe) {
+            warnOptionalSkipped(MessageFormat.format(Messages.CLOUD_LOGGING_SERVICE_KEY_NOT_FOUND_OPTIONAL, serviceKeyName,
+                                                     serviceInstanceName));
             return null;
         }
         throw new SLException(Messages.FAILED_TO_GET_CLOUD_LOGGING_SERVICE_KEY);
@@ -207,7 +209,9 @@ public class LoggingConfigurationBuilder {
             CloudServiceKey loggingServiceKey = client.getServiceKey(serviceInstanceName, serviceKeyName);
             return Optional.ofNullable(loggingServiceKey);
         } catch (CloudOperationException e) {
-            LOGGER.error(e.getMessage());
+            LOGGER.warn(Messages.CLOUD_LOGGING_SERVICE_KEY_NOT_ACCESSIBLE, e.getMessage(), e);
+            context.getStepLogger()
+                   .warnWithoutProgressMessage(e, Messages.CLOUD_LOGGING_SERVICE_KEY_NOT_ACCESSIBLE, e.getMessage());
             return Optional.empty();
         }
     }
@@ -292,14 +296,16 @@ public class LoggingConfigurationBuilder {
         try {
             return client.getServiceInstance(serviceInstanceName, false);
         } catch (CloudOperationException e) {
-            LOGGER.error(e.getMessage());
+            LOGGER.warn(Messages.CLOUD_LOGGING_USER_PROVIDED_SERVICE_NOT_ACCESSIBLE, e.getMessage(), e);
+            context.getStepLogger()
+                   .warnWithoutProgressMessage(e, Messages.CLOUD_LOGGING_USER_PROVIDED_SERVICE_NOT_ACCESSIBLE, e.getMessage());
             return null;
         }
     }
 
     private LoggingConfiguration handleMissingCredentials(String message, boolean isFailSafe) {
         if (isFailSafe) {
-            LOGGER.error(message);
+            warnOptionalSkipped(message);
             return null;
         }
         throw new SLException(message);
@@ -307,7 +313,7 @@ public class LoggingConfigurationBuilder {
 
     private void handleCloudLoggingException(Exception e, boolean isFailSafe) {
         if (isFailSafe) {
-            LOGGER.error(e.getMessage(), e);
+            warnOptionalSkipped(MessageFormat.format(Messages.CLOUD_LOGGING_EXPORT_SKIPPED_OPTIONAL, e.getMessage()));
             return;
         }
         if (e instanceof SLException slException) {
@@ -316,8 +322,15 @@ public class LoggingConfigurationBuilder {
         throw new SLException(e.getMessage(), e);
     }
 
+    private void warnOptionalSkipped(String message) {
+        LOGGER.warn(message);
+        context.getStepLogger()
+               .warn(message);
+    }
+
     private Map<String, Object> handleMissingUserProvidedService(String serviceInstanceName, boolean isFailSafe) {
         if (isFailSafe) {
+            warnOptionalSkipped(MessageFormat.format(Messages.CLOUD_LOGGING_USER_PROVIDED_SERVICE_NOT_FOUND_OPTIONAL, serviceInstanceName));
             return null;
         }
         throw new SLException(MessageFormat.format(Messages.FAILED_TO_GET_CLOUD_LOGGING_USER_PROVIDED_SERVICE, serviceInstanceName));
