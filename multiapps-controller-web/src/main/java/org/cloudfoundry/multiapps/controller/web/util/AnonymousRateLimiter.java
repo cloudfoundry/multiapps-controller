@@ -1,5 +1,7 @@
 package org.cloudfoundry.multiapps.controller.web.util;
 
+import java.time.Duration;
+
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.BucketConfiguration;

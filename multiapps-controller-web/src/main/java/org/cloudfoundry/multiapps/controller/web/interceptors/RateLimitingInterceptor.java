@@ -2,6 +2,7 @@ package org.cloudfoundry.multiapps.controller.web.interceptors;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Set;
 
 import io.github.bucket4j.ConsumptionProbe;
 import jakarta.inject.Inject;
@@ -21,6 +22,11 @@ import org.springframework.http.HttpStatus;
 @Named
 public class RateLimitingInterceptor implements CustomHandlerInterceptor {
 
+    // Platform health/liveness probes hit these paths continuously from the same egress IP; rate-limiting them would drain the per-IP
+    // bucket and make the probe fail, so the platform would kill a healthy instance. They must never be throttled.
+    private static final Set<String> RATE_LIMIT_EXEMPT_PATHS = Set.of(Constants.Resources.APPLICATION_HEALTH,
+                                                                      Constants.Resources.HEALTH_CHECK);
+
     private final AnonymousRateLimiter anonymousRateLimiter;
     private final ClientIpResolver clientIpResolver;
 
@@ -32,6 +38,10 @@ public class RateLimitingInterceptor implements CustomHandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+        String requestUri = request.getRequestURI();
+        if (requestUri != null && RATE_LIMIT_EXEMPT_PATHS.contains(requestUri)) {
+            return true;
+        }
         String ipAddress = clientIpResolver.resolve(request);
         ConsumptionProbe probe = anonymousRateLimiter.tryConsume(ipAddress);
 

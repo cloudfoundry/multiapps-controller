@@ -96,4 +96,28 @@ class RateLimitingInterceptorTest {
                .sendError(HttpStatus.TOO_MANY_REQUESTS.value(), HttpStatus.TOO_MANY_REQUESTS.getReasonPhrase());
     }
 
+    @Test
+    void doesNotThrottleApplicationHealthProbe() throws Exception {
+        Mockito.when(request.getRequestURI())
+               .thenReturn(Constants.Resources.APPLICATION_HEALTH);
+
+        assertTrue(interceptor.preHandle(request, response, new Object()));
+
+        Mockito.verify(anonymousRateLimiter, Mockito.never())
+               .tryConsume(Mockito.anyString());
+        Mockito.verifyNoInteractions(response);
+    }
+
+    @Test
+    void doesNotThrottleHealthCheckEndpoint() throws Exception {
+        Mockito.when(request.getRequestURI())
+               .thenReturn(Constants.Resources.HEALTH_CHECK);
+
+        assertTrue(interceptor.preHandle(request, response, new Object()));
+
+        Mockito.verify(anonymousRateLimiter, Mockito.never())
+               .tryConsume(Mockito.anyString());
+        Mockito.verifyNoInteractions(response);
+    }
+
 }
