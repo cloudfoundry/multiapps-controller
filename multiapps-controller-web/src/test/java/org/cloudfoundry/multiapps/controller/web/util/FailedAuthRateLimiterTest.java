@@ -18,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -88,8 +90,8 @@ class FailedAuthRateLimiterTest {
 
         verify(ipBucket).estimateAbilityToConsume(1);
         verify(userBucket).estimateAbilityToConsume(1);
-        verify(ipBucket, org.mockito.Mockito.never()).tryConsumeAndReturnRemaining(org.mockito.ArgumentMatchers.anyLong());
-        verify(userBucket, org.mockito.Mockito.never()).tryConsumeAndReturnRemaining(org.mockito.ArgumentMatchers.anyLong());
+        verify(ipBucket, never()).tryConsumeAndReturnRemaining(org.mockito.ArgumentMatchers.anyLong());
+        verify(userBucket, never()).tryConsumeAndReturnRemaining(org.mockito.ArgumentMatchers.anyLong());
     }
 
     @Test
@@ -132,13 +134,16 @@ class FailedAuthRateLimiterTest {
         enableRateLimiting();
         stubBucketForKey(FailedAuthRateLimitKeys.ipKey(IP), ipBucket);
         stubBucketForKey(FailedAuthRateLimitKeys.userKey(USER), userBucket);
+        stubEstimation(ipBucket, true);
+        stubEstimation(userBucket, true);
         stubConsumption(ipBucket, true);
         stubConsumption(userBucket, true);
 
         assertDoesNotThrow(() -> failedAuthRateLimiter.recordFailedAttempt(IP, USER));
 
-        verify(bucketStore).getBucket(eq(FailedAuthRateLimitKeys.ipKey(IP)), any(BucketConfiguration.class));
-        verify(bucketStore).getBucket(eq(FailedAuthRateLimitKeys.userKey(USER)), any(BucketConfiguration.class));
+        verify(bucketStore, times(2)).getBucket(eq(FailedAuthRateLimitKeys.ipKey(IP)), any(BucketConfiguration.class));
+        verify(bucketStore, times(2)).getBucket(eq(FailedAuthRateLimitKeys.userKey(USER)),
+                                                any(BucketConfiguration.class));
         verify(ipBucket).tryConsumeAndReturnRemaining(1);
         verify(userBucket).tryConsumeAndReturnRemaining(1);
     }
@@ -147,11 +152,12 @@ class FailedAuthRateLimiterTest {
     void testRecordFailedAttemptConsumesOnlyIpTokenWhenUsernameIsNull() {
         enableRateLimiting();
         stubBucketForKey(FailedAuthRateLimitKeys.ipKey(IP), ipBucket);
+        stubEstimation(ipBucket, true);
         stubConsumption(ipBucket, true);
 
         assertDoesNotThrow(() -> failedAuthRateLimiter.recordFailedAttempt(IP, null));
 
-        verify(bucketStore).getBucket(eq(FailedAuthRateLimitKeys.ipKey(IP)), any(BucketConfiguration.class));
+        verify(bucketStore, times(2)).getBucket(eq(FailedAuthRateLimitKeys.ipKey(IP)), any(BucketConfiguration.class));
         verifyNoInteractions(userBucket);
     }
 
@@ -159,7 +165,7 @@ class FailedAuthRateLimiterTest {
     void testRecordFailedAttemptThrowsWhenIpBucketExhausted() {
         enableRateLimiting();
         stubBucketForKey(FailedAuthRateLimitKeys.ipKey(IP), ipBucket);
-        stubConsumption(ipBucket, false);
+        stubEstimation(ipBucket, false);
 
         OperationRateLimitExceededException exception = assertThrows(OperationRateLimitExceededException.class,
                                                                      () -> failedAuthRateLimiter.recordFailedAttempt(IP, USER));
@@ -171,8 +177,8 @@ class FailedAuthRateLimiterTest {
         enableRateLimiting();
         stubBucketForKey(FailedAuthRateLimitKeys.ipKey(IP), ipBucket);
         stubBucketForKey(FailedAuthRateLimitKeys.userKey(USER), userBucket);
-        stubConsumption(ipBucket, true);
-        stubConsumption(userBucket, false);
+        stubEstimation(ipBucket, true);
+        stubEstimation(userBucket, false);
 
         OperationRateLimitExceededException exception = assertThrows(OperationRateLimitExceededException.class,
                                                                      () -> failedAuthRateLimiter.recordFailedAttempt(IP, USER));

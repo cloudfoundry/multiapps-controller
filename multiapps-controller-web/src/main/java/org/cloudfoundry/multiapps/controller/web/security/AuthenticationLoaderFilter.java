@@ -108,7 +108,7 @@ public class AuthenticationLoaderFilter extends OncePerRequestFilter {
                                               .decode(token), StandardCharsets.UTF_8);
             int colonIndex = decoded.indexOf(':');
             return colonIndex == -1 ? null : decoded.substring(0, colonIndex);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return null;
         }
     }
