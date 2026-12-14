@@ -13,6 +13,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.cloudfoundry.multiapps.controller.client.facade.oauth2.OAuth2AccessTokenWithAdditionalInfo;
 import org.cloudfoundry.multiapps.controller.core.util.ApplicationConfiguration;
+import org.cloudfoundry.multiapps.controller.web.util.ClientIpResolver;
+import org.cloudfoundry.multiapps.controller.web.util.FailedAuthRateLimiter;
+import org.cloudfoundry.multiapps.controller.web.util.OperationRateLimitExceededException;
 import org.cloudfoundry.multiapps.controller.web.util.TokenGenerator;
 import org.cloudfoundry.multiapps.controller.web.util.TokenGeneratorFactory;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +29,7 @@ import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -34,10 +38,13 @@ import static org.cloudfoundry.multiapps.controller.client.util.TokenProperties.
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 
 class AuthenticationLoaderFilterTest {
 
     private static final long EXPIRES_AT_IN_MILLIS = 1617114290L;
+    private static final String CLIENT_IP = "203.0.113.42";
 
     @Mock
     private HttpServletRequest request;
@@ -49,6 +56,10 @@ class AuthenticationLoaderFilterTest {
     private ApplicationConfiguration applicationConfiguration;
     @Mock
     private TokenGeneratorFactory tokenGeneratorFactory;
+    @Mock
+    private FailedAuthRateLimiter failedAuthRateLimiter;
+    @Mock
+    private ClientIpResolver clientIpResolver;
     @InjectMocks
     private AuthenticationLoaderFilter authenticationLoaderFilter;
 
@@ -56,6 +67,8 @@ class AuthenticationLoaderFilterTest {
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this)
                           .close();
+        Mockito.when(clientIpResolver.resolve(request))
+               .thenReturn(CLIENT_IP);
     }
 
     @Test
@@ -65,6 +78,8 @@ class AuthenticationLoaderFilterTest {
                                                                                                                          filterChain));
         assertEquals(HttpStatus.UNAUTHORIZED, HttpStatus.valueOf(responseStatusException.getStatusCode()
                                                                                         .value()));
+        Mockito.verify(failedAuthRateLimiter)
+               .recordFailedAttempt(CLIENT_IP, null);
     }
 
     @Test
@@ -76,6 +91,112 @@ class AuthenticationLoaderFilterTest {
         authenticationLoaderFilter.doFilterInternal(request, response, filterChain);
         Mockito.verify(filterChain)
                .doFilter(request, response);
+        Mockito.verify(failedAuthRateLimiter)
+               .checkAllowed(CLIENT_IP, null);
+        Mockito.verify(failedAuthRateLimiter, Mockito.never())
+               .recordFailedAttempt(any(), any());
+    }
+
+    @Test
+    void testBearerTokenGenerationFailureRecordsFailedAttempt() {
+        Mockito.when(request.getHeader(HttpHeaders.AUTHORIZATION))
+               .thenReturn("Bearer token");
+        TokenGenerator tokenGenerator = Mockito.mock(TokenGenerator.class);
+        Mockito.when(tokenGenerator.generate(any()))
+               .thenThrow(new InternalAuthenticationServiceException("bad token"));
+        Mockito.when(tokenGeneratorFactory.createGenerator(any()))
+               .thenReturn(tokenGenerator);
+
+        assertThrows(InternalAuthenticationServiceException.class,
+                     () -> authenticationLoaderFilter.doFilterInternal(request, response, filterChain));
+
+        Mockito.verify(failedAuthRateLimiter)
+               .checkAllowed(CLIENT_IP, null);
+        Mockito.verify(failedAuthRateLimiter)
+               .recordFailedAttempt(CLIENT_IP, null);
+    }
+
+    @Test
+    void testCheckAllowedRunsBeforeTokenGeneration() throws ServletException, IOException {
+        OAuth2AccessTokenWithAdditionalInfo mockedToken = getMockedOAuth2AccessTokenWithAdditionalInfo();
+        Mockito.when(request.getHeader(HttpHeaders.AUTHORIZATION))
+               .thenReturn("Bearer token");
+        mockTokenParsingStrategyFactory(mockedToken);
+
+        authenticationLoaderFilter.doFilterInternal(request, response, filterChain);
+
+        org.mockito.InOrder inOrder = Mockito.inOrder(failedAuthRateLimiter, tokenGeneratorFactory);
+        inOrder.verify(failedAuthRateLimiter)
+               .checkAllowed(eq(CLIENT_IP), isNull());
+        inOrder.verify(tokenGeneratorFactory)
+               .createGenerator(any());
+    }
+
+    @Test
+    void testBasicAuthExtractsUsernameFromCredentials() throws ServletException, IOException {
+        OAuth2AccessTokenWithAdditionalInfo mockedToken = getMockedOAuth2AccessTokenWithAdditionalInfo();
+        String credentials = java.util.Base64.getEncoder()
+                                             .encodeToString("alice:secret".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        Mockito.when(request.getHeader(HttpHeaders.AUTHORIZATION))
+               .thenReturn("Basic " + credentials);
+        mockTokenParsingStrategyFactory(mockedToken);
+
+        authenticationLoaderFilter.doFilterInternal(request, response, filterChain);
+
+        Mockito.verify(failedAuthRateLimiter)
+               .checkAllowed(CLIENT_IP, "alice");
+    }
+
+    @Test
+    void testBasicAuthWithoutColonResolvesNullUsername() throws ServletException, IOException {
+        OAuth2AccessTokenWithAdditionalInfo mockedToken = getMockedOAuth2AccessTokenWithAdditionalInfo();
+        String credentials = java.util.Base64.getEncoder()
+                                             .encodeToString("nocolon".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        Mockito.when(request.getHeader(HttpHeaders.AUTHORIZATION))
+               .thenReturn("Basic " + credentials);
+        mockTokenParsingStrategyFactory(mockedToken);
+
+        authenticationLoaderFilter.doFilterInternal(request, response, filterChain);
+
+        Mockito.verify(failedAuthRateLimiter)
+               .checkAllowed(CLIENT_IP, null);
+    }
+
+    @Test
+    void testBasicAuthWithInvalidBase64ResolvesNullUsername() throws ServletException, IOException {
+        OAuth2AccessTokenWithAdditionalInfo mockedToken = getMockedOAuth2AccessTokenWithAdditionalInfo();
+        Mockito.when(request.getHeader(HttpHeaders.AUTHORIZATION))
+               .thenReturn("Basic not*valid*base64");
+        mockTokenParsingStrategyFactory(mockedToken);
+
+        authenticationLoaderFilter.doFilterInternal(request, response, filterChain);
+
+        Mockito.verify(failedAuthRateLimiter)
+               .checkAllowed(CLIENT_IP, null);
+    }
+
+    @Test
+    void testRateLimitExceptionIsSuppressedWhenRecordingTokenGenerationFailure() {
+        Mockito.when(request.getHeader(HttpHeaders.AUTHORIZATION))
+               .thenReturn("Bearer token");
+        TokenGenerator tokenGenerator = Mockito.mock(TokenGenerator.class);
+        InternalAuthenticationServiceException originalCause = new InternalAuthenticationServiceException("bad token");
+        Mockito.when(tokenGenerator.generate(any()))
+               .thenThrow(originalCause);
+        Mockito.when(tokenGeneratorFactory.createGenerator(any()))
+               .thenReturn(tokenGenerator);
+        OperationRateLimitExceededException rateLimitException = new OperationRateLimitExceededException("limit", 1L);
+        Mockito.doThrow(rateLimitException)
+               .when(failedAuthRateLimiter)
+               .recordFailedAttempt(CLIENT_IP, null);
+
+        InternalAuthenticationServiceException thrown = assertThrows(InternalAuthenticationServiceException.class,
+                                                                     () -> authenticationLoaderFilter.doFilterInternal(request, response,
+                                                                                                                       filterChain));
+
+        assertEquals(originalCause, thrown);
+        assertEquals(1, thrown.getSuppressed().length);
+        assertEquals(rateLimitException, thrown.getSuppressed()[0]);
     }
 
     public static Stream<Arguments> testWithInvalidAuthorizationHeaderBasicAuth() {
@@ -89,7 +210,7 @@ class AuthenticationLoaderFilterTest {
 
     @ParameterizedTest
     @MethodSource
-    void testWithInvalidAuthorizationHeaderBasicAuth(String bearerToken) throws ServletException, IOException {
+    void testWithInvalidAuthorizationHeaderBasicAuth(String bearerToken) {
         OAuth2AccessTokenWithAdditionalInfo mockedToken = getMockedOAuth2AccessTokenWithAdditionalInfo();
         Mockito.when(request.getHeader(HttpHeaders.AUTHORIZATION))
                .thenReturn(bearerToken);

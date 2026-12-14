@@ -628,4 +628,129 @@ class ApplicationConfigurationTest {
         return JsonUtil.convertJsonToMap(vcapApplicationJson);
     }
 
+    @Test
+    void testIsFailedAuthRateLimitingEnabled() {
+        when(environment.getBoolean(ApplicationConfiguration.CFG_FAILED_AUTH_RATE_LIMITING_ENABLED,
+                                    ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMITING_ENABLED))
+            .thenReturn(ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMITING_ENABLED);
+        assertEquals(ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMITING_ENABLED,
+                     configuration.isFailedAuthRateLimitingEnabled());
+    }
+
+    @Test
+    void testIsFailedAuthRateLimitingEnabledWithCustomValue() {
+        when(environment.getBoolean(ApplicationConfiguration.CFG_FAILED_AUTH_RATE_LIMITING_ENABLED,
+                                    ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMITING_ENABLED))
+            .thenReturn(true);
+        assertTrue(configuration.isFailedAuthRateLimitingEnabled());
+    }
+
+    @Test
+    void testGetFailedAuthRateLimitPerIpCapacity() {
+        when(environment.getPositiveInteger(ApplicationConfiguration.CFG_FAILED_AUTH_RATE_LIMIT_PER_IP_CAPACITY,
+                                            ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMIT_PER_IP_CAPACITY))
+            .thenReturn(ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMIT_PER_IP_CAPACITY);
+        assertEquals(ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMIT_PER_IP_CAPACITY,
+                     configuration.getFailedAuthRateLimitPerIpCapacity());
+    }
+
+    @Test
+    void testGetFailedAuthRateLimitPerIpCapacityWithCustomValue() {
+        int customValue = 42;
+        when(environment.getPositiveInteger(ApplicationConfiguration.CFG_FAILED_AUTH_RATE_LIMIT_PER_IP_CAPACITY,
+                                            ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMIT_PER_IP_CAPACITY))
+            .thenReturn(customValue);
+        assertEquals(customValue, configuration.getFailedAuthRateLimitPerIpCapacity());
+    }
+
+    @Test
+    void testGetFailedAuthRateLimitPerIpRefillPerHour() {
+        when(environment.getPositiveInteger(ApplicationConfiguration.CFG_FAILED_AUTH_RATE_LIMIT_PER_IP_REFILL_PER_HOUR,
+                                            ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMIT_PER_IP_REFILL_PER_HOUR))
+            .thenReturn(ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMIT_PER_IP_REFILL_PER_HOUR);
+        assertEquals(ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMIT_PER_IP_REFILL_PER_HOUR,
+                     configuration.getFailedAuthRateLimitPerIpRefillPerHour());
+    }
+
+    @Test
+    void testGetFailedAuthRateLimitPerIpRefillPerHourWithCustomValue() {
+        int customValue = 55;
+        when(environment.getPositiveInteger(ApplicationConfiguration.CFG_FAILED_AUTH_RATE_LIMIT_PER_IP_REFILL_PER_HOUR,
+                                            ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMIT_PER_IP_REFILL_PER_HOUR))
+            .thenReturn(customValue);
+        assertEquals(customValue, configuration.getFailedAuthRateLimitPerIpRefillPerHour());
+    }
+
+    @Test
+    void testGetFailedAuthRateLimitPerUserCapacity() {
+        when(environment.getPositiveInteger(ApplicationConfiguration.CFG_FAILED_AUTH_RATE_LIMIT_PER_USER_CAPACITY,
+                                            ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMIT_PER_USER_CAPACITY))
+            .thenReturn(ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMIT_PER_USER_CAPACITY);
+        assertEquals(ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMIT_PER_USER_CAPACITY,
+                     configuration.getFailedAuthRateLimitPerUserCapacity());
+    }
+
+    @Test
+    void testGetFailedAuthRateLimitPerUserCapacityWithCustomValue() {
+        int customValue = 7;
+        when(environment.getPositiveInteger(ApplicationConfiguration.CFG_FAILED_AUTH_RATE_LIMIT_PER_USER_CAPACITY,
+                                            ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMIT_PER_USER_CAPACITY))
+            .thenReturn(customValue);
+        assertEquals(customValue, configuration.getFailedAuthRateLimitPerUserCapacity());
+    }
+
+    @Test
+    void testGetFailedAuthRateLimitPerUserRefillPerHour() {
+        when(environment.getPositiveInteger(ApplicationConfiguration.CFG_FAILED_AUTH_RATE_LIMIT_PER_USER_REFILL_PER_HOUR,
+                                            ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMIT_PER_USER_REFILL_PER_HOUR))
+            .thenReturn(ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMIT_PER_USER_REFILL_PER_HOUR);
+        assertEquals(ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMIT_PER_USER_REFILL_PER_HOUR,
+                     configuration.getFailedAuthRateLimitPerUserRefillPerHour());
+    }
+
+    @Test
+    void testGetFailedAuthRateLimitPerUserRefillPerHourWithCustomValue() {
+        int customValue = 8;
+        when(environment.getPositiveInteger(ApplicationConfiguration.CFG_FAILED_AUTH_RATE_LIMIT_PER_USER_REFILL_PER_HOUR,
+                                            ApplicationConfiguration.DEFAULT_FAILED_AUTH_RATE_LIMIT_PER_USER_REFILL_PER_HOUR))
+            .thenReturn(customValue);
+        assertEquals(customValue, configuration.getFailedAuthRateLimitPerUserRefillPerHour());
+    }
+
+    @Test
+    void testGetAnonymousRateLimitPerIpCapacity() {
+        when(environment.getPositiveInteger(ApplicationConfiguration.CFG_ANONYMOUS_RATE_LIMIT_PER_IP_CAPACITY,
+                                            ApplicationConfiguration.DEFAULT_ANONYMOUS_RATE_LIMIT_PER_IP_CAPACITY))
+            .thenReturn(ApplicationConfiguration.DEFAULT_ANONYMOUS_RATE_LIMIT_PER_IP_CAPACITY);
+        assertEquals(ApplicationConfiguration.DEFAULT_ANONYMOUS_RATE_LIMIT_PER_IP_CAPACITY,
+                     configuration.getAnonymousRateLimitPerIpCapacity());
+    }
+
+    @Test
+    void testGetAnonymousRateLimitPerIpCapacityWithCustomValue() {
+        int customValue = 1234;
+        when(environment.getPositiveInteger(ApplicationConfiguration.CFG_ANONYMOUS_RATE_LIMIT_PER_IP_CAPACITY,
+                                            ApplicationConfiguration.DEFAULT_ANONYMOUS_RATE_LIMIT_PER_IP_CAPACITY))
+            .thenReturn(customValue);
+        assertEquals(customValue, configuration.getAnonymousRateLimitPerIpCapacity());
+    }
+
+    @Test
+    void testGetAnonymousRateLimitPerIpRefillPerHour() {
+        when(environment.getPositiveInteger(ApplicationConfiguration.CFG_ANONYMOUS_RATE_LIMIT_PER_IP_REFILL_PER_HOUR,
+                                            ApplicationConfiguration.DEFAULT_ANONYMOUS_RATE_LIMIT_PER_IP_REFILL_PER_HOUR))
+            .thenReturn(ApplicationConfiguration.DEFAULT_ANONYMOUS_RATE_LIMIT_PER_IP_REFILL_PER_HOUR);
+        assertEquals(ApplicationConfiguration.DEFAULT_ANONYMOUS_RATE_LIMIT_PER_IP_REFILL_PER_HOUR,
+                     configuration.getAnonymousRateLimitPerIpRefillPerHour());
+    }
+
+    @Test
+    void testGetAnonymousRateLimitPerIpRefillPerHourWithCustomValue() {
+        int customValue = 4321;
+        when(environment.getPositiveInteger(ApplicationConfiguration.CFG_ANONYMOUS_RATE_LIMIT_PER_IP_REFILL_PER_HOUR,
+                                            ApplicationConfiguration.DEFAULT_ANONYMOUS_RATE_LIMIT_PER_IP_REFILL_PER_HOUR))
+            .thenReturn(customValue);
+        assertEquals(customValue, configuration.getAnonymousRateLimitPerIpRefillPerHour());
+    }
+
 }
