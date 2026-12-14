@@ -10,6 +10,9 @@ import org.immutables.value.Value;
 @JsonDeserialize(as = ImmutableLoggingConfiguration.class)
 public interface LoggingConfiguration {
 
+    String CREDENTIALS_SOURCE_SERVICE_KEY = "service-key";
+    String CREDENTIALS_SOURCE_USER_PROVIDED_SERVICE = "user-provided-service";
+
     @Nullable
     String getId();
 
@@ -68,4 +71,13 @@ public interface LoggingConfiguration {
 
     @Nullable
     String getNamespace();
+
+    @Value.Default
+    default String getCredentialsSource() {
+        return CREDENTIALS_SOURCE_SERVICE_KEY;
+    }
+
+    default boolean isCredentialsFromUserProvidedService() {
+        return CREDENTIALS_SOURCE_USER_PROVIDED_SERVICE.equals(getCredentialsSource());
+    }
 }

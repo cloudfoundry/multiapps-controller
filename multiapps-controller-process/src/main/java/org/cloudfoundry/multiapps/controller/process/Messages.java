@@ -105,6 +105,14 @@ public class Messages {
     public static final String ERROR_DURING_INCREMENTAL_INSTANCE_UPDATE_OF_MODULE_0 = "Error during incremental instance update of module \"{0}\"";
     public static final String ERROR_DURING_POLL_OF_INCREMENTAL_INSTANCE_UPDATE_OF_MODULE_0 = "Error during poll of incremental instance update of module \"{0}\"";
     public static final String FAILED_TO_GET_CLOUD_LOGGING_SERVICE_KEY = "Failed to get Cloud Logging service key";
+    public static final String FAILED_TO_GET_CLOUD_LOGGING_USER_PROVIDED_SERVICE = "Failed to get Cloud Logging user-provided service \"{0}\"";
+    public static final String CLOUD_LOGGING_EXPORT_SKIPPED_OPTIONAL = "Cloud Logging export configuration could not be resolved and will be skipped because the resource is optional";
+    public static final String CLOUD_LOGGING_EXPORT_CONFIGURED = "Cloud Logging export configured for service instance \"{0}\"";
+    public static final String CLOUD_LOGGING_FORWARDING_UNSENT_LOGS = "Forwarding {0} unsent log entries to Cloud Logging service instance \"{1}\"";
+    public static final String CLOUD_LOGGING_SERVICE_KEY_NOT_ACCESSIBLE = "Cloud Logging service key not accessible: {0}";
+    public static final String CLOUD_LOGGING_USER_PROVIDED_SERVICE_NOT_ACCESSIBLE = "Cloud Logging user-provided service not accessible: {0}";
+    public static final String CLOUD_LOGGING_SERVICE_KEY_NOT_FOUND_OPTIONAL = "Cloud Logging service key \"{0}\" for service instance \"{1}\" not found; skipping export because the resource is optional";
+    public static final String CLOUD_LOGGING_USER_PROVIDED_SERVICE_NOT_FOUND_OPTIONAL = "Cloud Logging user-provided service \"{0}\" not found or has no credentials; skipping export because the resource is optional";
     public static final String COULD_NOT_CLEAN_UP_EXPIRED_OPERATION_RATE_LIMIT_BUCKETS = "Could not clean up expired operation rate limit buckets";
 
     // Process step errors

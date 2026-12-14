@@ -6,7 +6,6 @@ import org.cloudfoundry.multiapps.controller.persistence.model.LogLevel;
 import org.cloudfoundry.multiapps.controller.persistence.model.LoggingConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.reactive.function.client.WebClient;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -20,7 +19,7 @@ class CloudLoggingServiceWebClientFactoryTest {
     }
 
     @Test
-    void createWebClientWithMtls_throwsOnInvalidCredentials() {
+    void testCreateWebClientWithMtlsThrowsOnInvalidCredentials() {
         LoggingConfiguration config = configBuilder(true).serverCa("not a pem")
                                                          .clientCert("not a pem")
                                                          .clientKey("not a pem")
@@ -30,7 +29,7 @@ class CloudLoggingServiceWebClientFactoryTest {
     }
 
     @Test
-    void createWebClientWithMtls_failSafeFalse_throwsOnInvalidCredentials() {
+    void testCreateWebClientWithMtlsFailSafeFalseThrowsOnInvalidCredentials() {
         LoggingConfiguration config = configBuilder(false).serverCa("not a pem")
                                                           .clientCert("not a pem")
                                                           .clientKey("not a pem")
@@ -50,4 +49,5 @@ class CloudLoggingServiceWebClientFactoryTest {
                                             .clientCert("client-cert")
                                             .clientKey("client-key");
     }
+
 }

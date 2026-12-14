@@ -140,6 +140,7 @@ public class PersistenceMetadata {
         public static final String CLOUD_LOGGING_NAMESPACE = "namespace";
         public static final String CLOUD_LOGGING_SERVICE_INSTANCE_NAME = "service_instance_name";
         public static final String CLOUD_LOGGING_SERVICE_KEY_NAME = "service_key_name";
+        public static final String CLOUD_LOGGING_CREDENTIALS_SOURCE = "credentials_source";
         public static final String CLOUD_LOGGING_LOG_LEVEL = "log_level";
         public static final String CLOUD_LOGGING_IS_FAILSAFE = "is_failsafe";
         public static final String CLOUD_LOGGING_ADDED_AT = "added_at";

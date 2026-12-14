@@ -4,16 +4,20 @@ import java.util.List;
 
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Persistence;
+import org.cloudfoundry.multiapps.controller.persistence.dto.LoggingConfigurationDto;
 import org.cloudfoundry.multiapps.controller.persistence.model.ImmutableLoggingConfiguration;
 import org.cloudfoundry.multiapps.controller.persistence.model.LogLevel;
 import org.cloudfoundry.multiapps.controller.persistence.model.LoggingConfiguration;
+import org.cloudfoundry.multiapps.controller.persistence.services.cloudlogging.CloudLoggingServiceConfigurationService.LoggingConfigurationMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CloudLoggingServiceConfigurationServiceTest {
 
@@ -27,6 +31,7 @@ class CloudLoggingServiceConfigurationServiceTest {
 
     private EntityManagerFactory entityManagerFactory;
     private CloudLoggingServiceConfigurationService service;
+    private final LoggingConfigurationMapper mapper = new LoggingConfigurationMapper();
 
     @BeforeEach
     void setUp() {
@@ -67,7 +72,7 @@ class CloudLoggingServiceConfigurationServiceTest {
     }
 
     @Test
-    void testGetConfiguration_withNullNamespace() {
+    void testGetConfigurationWithNullNamespace() {
         LoggingConfiguration config = buildConfiguration(ID_1, SPACE_ID_1, MTA_SPACE_1, MTA_ID_1, null);
         service.add(config);
 
@@ -78,7 +83,7 @@ class CloudLoggingServiceConfigurationServiceTest {
     }
 
     @Test
-    void testGetConfiguration_returnsNullWhenNotFound() {
+    void testGetConfigurationReturnsNullWhenNotFound() {
         LoggingConfiguration result = getConfiguration("nonexistent-space", "nonexistent-mta", "ns");
 
         assertNull(result);
@@ -97,7 +102,7 @@ class CloudLoggingServiceConfigurationServiceTest {
     }
 
     @Test
-    void testDeleteConfiguration_nonExistentIdDoesNotThrow() {
+    void testDeleteConfigurationNonExistentIdDoesNotThrow() {
         int deletedCount = service.createQuery()
                                   .id("nonexistent-id")
                                   .delete();
@@ -124,7 +129,7 @@ class CloudLoggingServiceConfigurationServiceTest {
     }
 
     @Test
-    void testUpdateConfiguration_withNullNamespace() {
+    void testUpdateConfigurationWithNullNamespace() {
         LoggingConfiguration config = buildConfiguration(ID_1, SPACE_ID_1, MTA_SPACE_1, MTA_ID_1, null);
         service.add(config);
 
@@ -140,7 +145,7 @@ class CloudLoggingServiceConfigurationServiceTest {
     }
 
     @Test
-    void testGetAllConfigurationsFromSpace_returnsAllForSpace() {
+    void testGetAllConfigurationsFromSpaceReturnsAllForSpace() {
         service.add(buildConfiguration(ID_1, SPACE_ID_1, MTA_SPACE_1, MTA_ID_1, "ns-4"));
         service.add(buildConfiguration(ID_2, SPACE_ID_1, MTA_SPACE_1, MTA_ID_2, "ns-5"));
 
@@ -152,7 +157,7 @@ class CloudLoggingServiceConfigurationServiceTest {
     }
 
     @Test
-    void testGetAllConfigurationsFromSpace_returnsEmptyListWhenNoneExist() {
+    void testGetAllConfigurationsFromSpaceReturnsEmptyListWhenNoneExist() {
         List<LoggingConfiguration> results = service.createQuery()
                                                     .mtaSpaceId("unknown-space")
                                                     .list();
@@ -161,7 +166,7 @@ class CloudLoggingServiceConfigurationServiceTest {
     }
 
     @Test
-    void testGetAllConfigurationsFromSpace_doesNotReturnConfigurationsFromOtherSpaces() {
+    void testGetAllConfigurationsFromSpaceDoesNotReturnConfigurationsFromOtherSpaces() {
         service.add(buildConfiguration(ID_1, SPACE_ID_1, MTA_SPACE_1, MTA_ID_1, "ns-6"));
         service.add(buildConfiguration(ID_2, SPACE_ID_2, "mta-space-2", MTA_ID_2, "ns-7"));
 
@@ -172,6 +177,60 @@ class CloudLoggingServiceConfigurationServiceTest {
         assertEquals(1, results.size());
         assertEquals(ID_1, results.get(0)
                                   .getId());
+    }
+
+    // --- LoggingConfigurationMapper credentials-source round-trip (no persistence needed) ---
+
+    @Test
+    void testMapperToDtoCopiesCredentialsSource() {
+        LoggingConfiguration config = ImmutableLoggingConfiguration.builder()
+                                                                   .from(buildConfiguration(ID_1, SPACE_ID_1, MTA_SPACE_1, MTA_ID_1, "ns"))
+                                                                   .credentialsSource(
+                                                                       LoggingConfiguration.CREDENTIALS_SOURCE_USER_PROVIDED_SERVICE)
+                                                                   .serviceKeyName(null)
+                                                                   .build();
+
+        LoggingConfigurationDto dto = mapper.toDto(config);
+
+        assertEquals(LoggingConfiguration.CREDENTIALS_SOURCE_USER_PROVIDED_SERVICE, dto.getCredentialsSource());
+        assertNull(dto.getServiceKeyName());
+    }
+
+    @Test
+    void testMapperRoundTripPreservesUserProvidedServiceSourceWithNullServiceKeyName() {
+        LoggingConfiguration config = ImmutableLoggingConfiguration.builder()
+                                                                   .from(buildConfiguration(ID_1, SPACE_ID_1, MTA_SPACE_1, MTA_ID_1, "ns"))
+                                                                   .credentialsSource(
+                                                                       LoggingConfiguration.CREDENTIALS_SOURCE_USER_PROVIDED_SERVICE)
+                                                                   .serviceKeyName(null)
+                                                                   .build();
+
+        LoggingConfiguration result = mapper.fromDto(mapper.toDto(config));
+
+        assertEquals(LoggingConfiguration.CREDENTIALS_SOURCE_USER_PROVIDED_SERVICE, result.getCredentialsSource());
+        assertTrue(result.isCredentialsFromUserProvidedService());
+        assertNull(result.getServiceKeyName());
+    }
+
+    @Test
+    void testMapperRoundTripPreservesServiceKeySource() {
+        LoggingConfiguration config = buildConfiguration(ID_1, SPACE_ID_1, MTA_SPACE_1, MTA_ID_1, "ns");
+
+        LoggingConfiguration result = mapper.fromDto(mapper.toDto(config));
+
+        assertEquals(LoggingConfiguration.CREDENTIALS_SOURCE_SERVICE_KEY, result.getCredentialsSource());
+        assertFalse(result.isCredentialsFromUserProvidedService());
+        assertEquals("my-cls-key", result.getServiceKeyName());
+    }
+
+    @Test
+    void testMapperFromDtoFallsBackToDefaultSourceWhenNull() {
+        LoggingConfigurationDto dto = mapper.toDto(buildConfiguration(ID_1, SPACE_ID_1, MTA_SPACE_1, MTA_ID_1, "ns"));
+        dto.setCredentialsSource(null);
+
+        LoggingConfiguration result = mapper.fromDto(dto);
+
+        assertEquals(LoggingConfiguration.CREDENTIALS_SOURCE_SERVICE_KEY, result.getCredentialsSource());
     }
 
     private LoggingConfiguration getConfiguration(String mtaSpace, String mtaId, String namespace) {
