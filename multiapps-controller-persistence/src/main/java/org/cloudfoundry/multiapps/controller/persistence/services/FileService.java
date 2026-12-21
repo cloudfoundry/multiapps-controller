@@ -62,6 +62,19 @@ public class FileService {
         return fileEntry;
     }
 
+    public FileEntry addFile(FileEntry baseEntry, InputStream content, UploadContentValidator validator) throws FileStorageException {
+        InputStream validatableContent = content.markSupported() ? content
+            : new BufferedInputStream(content, INPUT_STREAM_BUFFER_SIZE);
+        try {
+            validatableContent.mark(INPUT_STREAM_BUFFER_SIZE);
+            validator.validate(validatableContent);
+            validatableContent.reset();
+        } catch (IOException e) {
+            throw new FileStorageException(e);
+        }
+        return addFile(baseEntry, validatableContent);
+    }
+
     public FileEntry addFile(FileEntry fileEntry, File existingFile) throws FileStorageException {
         try (InputStream content = new BufferedInputStream(new FileInputStream(existingFile), INPUT_STREAM_BUFFER_SIZE)) {
             return addFile(ImmutableFileEntry.copyOf(fileEntry)

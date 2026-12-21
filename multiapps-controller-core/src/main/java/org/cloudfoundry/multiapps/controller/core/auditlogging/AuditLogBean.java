@@ -61,6 +61,11 @@ public class AuditLogBean {
     }
 
     @Bean
+    public MtarValidationAuditLog buildMtarValidationAuditLog(AuditLoggingFacade auditLoggingFacade) {
+        return new MtarValidationAuditLog(auditLoggingFacade);
+    }
+
+    @Bean
     public CloudLoggingServiceConfigurationAuditLog buildCloudLoggingServiceConfigurationAuditLog(AuditLoggingFacade auditLoggingFacade) {
         return new DefaultCloudLoggingServiceConfigurationAuditLog(auditLoggingFacade);
     }

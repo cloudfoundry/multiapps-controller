@@ -207,8 +207,7 @@ public class FilesApiServiceImpl implements FilesApiService {
                                                              .build());
     }
 
-    private MultipartFile getFileFromRequest(MultipartHttpServletRequest request) {
-        var parts = request.getFileMap();
+    private MultipartFile getFileFromRequest(MultipartHttpServletRequest request) {        var parts = request.getFileMap();
         var it = parts.values()
                       .iterator();
         if (!it.hasNext()) {

@@ -1,11 +1,16 @@
 package org.cloudfoundry.multiapps.controller.core.validators.parameters;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import org.cloudfoundry.multiapps.controller.core.Messages;
 import org.cloudfoundry.multiapps.controller.core.helpers.DescriptorParserFacadeFactory;
 import org.cloudfoundry.multiapps.controller.core.util.ApplicationConfiguration;
+import org.cloudfoundry.multiapps.controller.core.validators.parameters.FileMimeTypeValidator.UnsupportedFileTypeException;
 import org.cloudfoundry.multiapps.controller.persistence.services.FileService;
 import org.cloudfoundry.multiapps.controller.persistence.services.FileStorageException;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +19,8 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
@@ -62,5 +69,33 @@ class FileMimeTypeValidatorTest {
             boolean doesMessageContainException = message.contains("Error while parsing YAML string");
             assertTrue(doesMessageContainException || doesMessageContainWarningMessage);
         });
+    }
+
+    @Test
+    void testValidateArchiveFileTypeAcceptsZip() throws Exception {
+        InputStream zipStream = buildZipInputStream();
+        when(fileService.openInputStream(TEST_SPACE_ID, TEST_FILE_ID)).thenReturn(zipStream);
+        String detectedType = fileMimeTypeValidator.validateArchiveFileType(TEST_SPACE_ID, TEST_FILE_ID);
+        assertEquals("application/zip", detectedType);
+    }
+
+    @Test
+    void testValidateArchiveFileTypeRejectsNonArchive() throws FileStorageException {
+        InputStream mtadYaml = getClass().getResourceAsStream("valid-format.yaml");
+        when(fileService.openInputStream(TEST_SPACE_ID, TEST_FILE_ID)).thenReturn(mtadYaml);
+        UnsupportedFileTypeException exception = assertThrows(UnsupportedFileTypeException.class,
+                                                             () -> fileMimeTypeValidator.validateArchiveFileType(TEST_SPACE_ID,
+                                                                                                                 TEST_FILE_ID));
+        assertEquals("text/plain", exception.getDetectedType());
+    }
+
+    private InputStream buildZipInputStream() throws Exception {
+        ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
+        try (ZipOutputStream zipOutputStream = new ZipOutputStream(byteArrayOutputStream)) {
+            zipOutputStream.putNextEntry(new ZipEntry("mtad.yaml"));
+            zipOutputStream.write("ID: test".getBytes());
+            zipOutputStream.closeEntry();
+        }
+        return new ByteArrayInputStream(byteArrayOutputStream.toByteArray());
     }
 }
