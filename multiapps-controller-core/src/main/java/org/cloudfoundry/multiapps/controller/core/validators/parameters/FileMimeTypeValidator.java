@@ -13,6 +13,7 @@ import org.cloudfoundry.multiapps.common.ParsingException;
 import org.cloudfoundry.multiapps.common.SLException;
 import org.cloudfoundry.multiapps.controller.core.Messages;
 import org.cloudfoundry.multiapps.controller.core.helpers.DescriptorParserFacadeFactory;
+import org.cloudfoundry.multiapps.controller.core.validators.parameters.exception.UnsupportedFileTypeException;
 import org.cloudfoundry.multiapps.controller.persistence.services.FileService;
 import org.cloudfoundry.multiapps.controller.persistence.services.FileStorageException;
 import org.cloudfoundry.multiapps.controller.persistence.stream.DBInputStream;
@@ -97,17 +98,4 @@ public class FileMimeTypeValidator {
         }
     }
 
-    public static class UnsupportedFileTypeException extends SLException {
-
-        private final String detectedType;
-
-        public UnsupportedFileTypeException(String detectedType) {
-            super(MessageFormat.format(Messages.UNSUPPORTED_FILE_FORMAT, detectedType));
-            this.detectedType = detectedType;
-        }
-
-        public String getDetectedType() {
-            return detectedType;
-        }
-    }
 }

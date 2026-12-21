@@ -16,7 +16,7 @@ import org.cloudfoundry.multiapps.common.ContentException;
 import org.cloudfoundry.multiapps.common.SLException;
 import org.cloudfoundry.multiapps.controller.client.util.ResilientOperationExecutor;
 import org.cloudfoundry.multiapps.controller.core.validators.parameters.FileMimeTypeValidator;
-import org.cloudfoundry.multiapps.controller.core.validators.parameters.FileMimeTypeValidator.UnsupportedFileTypeException;
+import org.cloudfoundry.multiapps.controller.core.validators.parameters.exception.UnsupportedFileTypeException;
 import org.cloudfoundry.multiapps.controller.core.auditlogging.MtarValidationAuditLog;
 import org.cloudfoundry.multiapps.controller.core.util.FileUtils;
 import org.cloudfoundry.multiapps.controller.persistence.model.FileEntry;

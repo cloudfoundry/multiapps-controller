@@ -37,6 +37,7 @@ open module org.cloudfoundry.multiapps.controller.core {
     exports org.cloudfoundry.multiapps.controller.core.security.token.parsers;
     exports org.cloudfoundry.multiapps.controller.core.util;
     exports org.cloudfoundry.multiapps.controller.core.validators.parameters;
+    exports org.cloudfoundry.multiapps.controller.core.validators.parameters.exception;
     exports org.cloudfoundry.multiapps.controller.core.validators.parameters.v2;
     exports org.cloudfoundry.multiapps.controller.core.validators.parameters.v3;
     exports org.cloudfoundry.multiapps.controller.core.security.encryption;
