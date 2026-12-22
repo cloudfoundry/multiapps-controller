@@ -10,6 +10,7 @@ import org.cloudfoundry.multiapps.common.SLException;
 import org.cloudfoundry.multiapps.common.util.MiscUtil;
 import org.cloudfoundry.multiapps.controller.client.facade.CloudControllerClient;
 import org.cloudfoundry.multiapps.controller.client.facade.CloudOperationException;
+import org.cloudfoundry.multiapps.controller.client.facade.domain.CloudServiceInstance;
 import org.cloudfoundry.multiapps.controller.client.facade.domain.CloudServiceKey;
 import org.cloudfoundry.multiapps.controller.core.cf.CloudControllerClientFactory;
 import org.cloudfoundry.multiapps.controller.core.model.SupportedParameters;
@@ -47,31 +48,44 @@ public class LoggingConfigurationBuilder {
     }
 
     public LoggingConfiguration buildConfigurationFromResource(Resource resource) {
-        LoggingConfiguration loggingConfiguration = getCredentialsFromServiceKey(resource);
-        if (loggingConfiguration == null) {
+        try {
+            LoggingConfiguration loggingConfiguration = isUserProvidedServiceSource(resource)
+                ? getCredentialsFromUserProvidedService(resource)
+                : getCredentialsFromServiceKey(resource);
+            if (loggingConfiguration == null) {
+                return null;
+            }
+
+            String correlationId = context.getVariable(Variables.CORRELATION_ID);
+            String spaceName = getTargetSpace(resource, context.getVariable(Variables.SPACE_NAME));
+            String orgName = getTargetOrg(resource, context.getVariable(Variables.ORGANIZATION_NAME));
+            String targetSpaceGuid = resolveTargetSpaceGuid(orgName, spaceName);
+            LogLevel logLevel = getLogLevelsFromConfiguration(resource);
+
+            return ImmutableLoggingConfiguration.copyOf(loggingConfiguration)
+                                                .withId(UUID.randomUUID()
+                                                            .toString())
+                                                .withOperationId(correlationId)
+                                                .withTargetSpace(spaceName)
+                                                .withTargetSpaceGuid(targetSpaceGuid)
+                                                .withTargetOrg(orgName)
+                                                .withMtaId(context.getVariable(Variables.MTA_ID))
+                                                .withMtaSpaceId(context.getVariable(Variables.SPACE_GUID))
+                                                .withMtaSpace(context.getVariable(Variables.SPACE_NAME))
+                                                .withMtaOrg(context.getVariable(Variables.ORGANIZATION_NAME))
+                                                .withNamespace(context.getVariable(Variables.MTA_NAMESPACE))
+                                                .withLogLevel(logLevel)
+                                                .withIsFailSafe(resource.isOptional());
+        } catch (SLException | CloudOperationException e) {
+            handleCloudLoggingException(e, resource.isOptional());
             return null;
         }
+    }
 
-        String correlationId = context.getVariable(Variables.CORRELATION_ID);
-        String spaceName = getTargetSpace(resource, context.getVariable(Variables.SPACE_NAME));
-        String orgName = getTargetOrg(resource, context.getVariable(Variables.ORGANIZATION_NAME));
-        String targetSpaceGuid = resolveTargetSpaceGuid(orgName, spaceName);
-        LogLevel logLevel = getLogLevelsFromConfiguration(resource);
-
-        return ImmutableLoggingConfiguration.copyOf(loggingConfiguration)
-                                            .withId(UUID.randomUUID()
-                                                        .toString())
-                                            .withOperationId(correlationId)
-                                            .withTargetSpace(spaceName)
-                                            .withTargetSpaceGuid(targetSpaceGuid)
-                                            .withTargetOrg(orgName)
-                                            .withMtaId(context.getVariable(Variables.MTA_ID))
-                                            .withMtaSpaceId(context.getVariable(Variables.SPACE_GUID))
-                                            .withMtaSpace(context.getVariable(Variables.SPACE_NAME))
-                                            .withMtaOrg(context.getVariable(Variables.ORGANIZATION_NAME))
-                                            .withNamespace(context.getVariable(Variables.MTA_NAMESPACE))
-                                            .withLogLevel(logLevel)
-                                            .withIsFailSafe(resource.isOptional());
+    private boolean isUserProvidedServiceSource(Resource resource) {
+        Object credentialsSource = resource.getParameters()
+                                           .get(SupportedParameters.CREDENTIALS_SOURCE);
+        return LoggingConfiguration.CREDENTIALS_SOURCE_USER_PROVIDED_SERVICE.equals(credentialsSource);
     }
 
     private LogLevel getLogLevelsFromConfiguration(Resource resource) {
@@ -100,22 +114,56 @@ public class LoggingConfigurationBuilder {
     }
 
     public LoggingConfiguration getCredentialsFromServiceKey(LoggingConfiguration loggingConfiguration, ProcessContext context) {
-        CloudServiceKey loggingServiceKey = getServiceKeyWithLoggingConfiguration(loggingConfiguration);
-        if (loggingServiceKey == null) {
+        try {
+            if (loggingConfiguration.isCredentialsFromUserProvidedService()) {
+                return getCredentialsFromUserProvidedService(loggingConfiguration, context);
+            }
+            CloudServiceKey loggingServiceKey = getServiceKeyWithLoggingConfiguration(loggingConfiguration);
+            if (loggingServiceKey == null) {
+                return null;
+            }
+            Map<String, Object> credentials = loggingServiceKey.getCredentials();
+            if (credentials == null) {
+                return handleMissingCredentials(Messages.FAILED_TO_GET_CLOUD_LOGGING_SERVICE_KEY, loggingConfiguration.isFailSafe());
+            }
+
+            String endpoint = getCredential(CREDENTIAL_KEY_INGEST_MTLS_ENDPOINT, credentials);
+            String serverCa = getCredential(CREDENTIAL_KEY_SERVER_CA, credentials);
+            String ingestMtlsCert = getCredential(CREDENTIAL_KEY_INGEST_MTLS_CERT, credentials);
+            String ingestMtlsKey = getCredential(CREDENTIAL_KEY_INGEST_MTLS_KEY, credentials);
+
+            return ImmutableLoggingConfiguration.copyOf(loggingConfiguration)
+                                                .withOperationId(context.getVariable(Variables.CORRELATION_ID))
+                                                .withMtaSpaceId(context.getVariable(Variables.SPACE_GUID))
+                                                .withServiceInstanceGuid(toGuidString(loggingServiceKey.getServiceInstance()
+                                                                                                       .getGuid()))
+                                                .withServerCa(serverCa)
+                                                .withEndpointUrl(endpoint)
+                                                .withClientCert(ingestMtlsCert)
+                                                .withClientKey(ingestMtlsKey);
+        } catch (SLException | CloudOperationException e) {
+            handleCloudLoggingException(e, loggingConfiguration.isFailSafe());
             return null;
         }
-        Map<String, Object> credentials = loggingServiceKey.getCredentials();
+    }
 
-        String endpoint = getCredentialFromServiceKey(CREDENTIAL_KEY_INGEST_MTLS_ENDPOINT, credentials);
-        String serverCa = getCredentialFromServiceKey(CREDENTIAL_KEY_SERVER_CA, credentials);
-        String ingestMtlsCert = getCredentialFromServiceKey(CREDENTIAL_KEY_INGEST_MTLS_CERT, credentials);
-        String ingestMtlsKey = getCredentialFromServiceKey(CREDENTIAL_KEY_INGEST_MTLS_KEY, credentials);
+    private LoggingConfiguration getCredentialsFromUserProvidedService(LoggingConfiguration loggingConfiguration, ProcessContext context) {
+        Map<String, Object> credentials = getUserProvidedServiceCredentials(loggingConfiguration.getServiceInstanceName(),
+                                                                            loggingConfiguration.getTargetOrg(),
+                                                                            loggingConfiguration.getTargetSpace(),
+                                                                            loggingConfiguration.isFailSafe());
+        if (credentials == null) {
+            return null;
+        }
+
+        String endpoint = getCredential(CREDENTIAL_KEY_INGEST_MTLS_ENDPOINT, credentials);
+        String serverCa = getCredential(CREDENTIAL_KEY_SERVER_CA, credentials);
+        String ingestMtlsCert = getCredential(CREDENTIAL_KEY_INGEST_MTLS_CERT, credentials);
+        String ingestMtlsKey = getCredential(CREDENTIAL_KEY_INGEST_MTLS_KEY, credentials);
 
         return ImmutableLoggingConfiguration.copyOf(loggingConfiguration)
                                             .withOperationId(context.getVariable(Variables.CORRELATION_ID))
                                             .withMtaSpaceId(context.getVariable(Variables.SPACE_GUID))
-                                            .withServiceInstanceGuid(toGuidString(loggingServiceKey.getServiceInstance()
-                                                                                                   .getGuid()))
                                             .withServerCa(serverCa)
                                             .withEndpointUrl(endpoint)
                                             .withClientCert(ingestMtlsCert)
@@ -144,6 +192,8 @@ public class LoggingConfigurationBuilder {
             return cloudServiceKey.get();
         }
         if (isFailSafe) {
+            warnOptionalSkipped(MessageFormat.format(Messages.CLOUD_LOGGING_SERVICE_KEY_NOT_FOUND_OPTIONAL, serviceKeyName,
+                                                     serviceInstanceName));
             return null;
         }
         throw new SLException(Messages.FAILED_TO_GET_CLOUD_LOGGING_SERVICE_KEY);
@@ -159,7 +209,9 @@ public class LoggingConfigurationBuilder {
             CloudServiceKey loggingServiceKey = client.getServiceKey(serviceInstanceName, serviceKeyName);
             return Optional.ofNullable(loggingServiceKey);
         } catch (CloudOperationException e) {
-            LOGGER.error(e.getMessage());
+            LOGGER.warn(Messages.CLOUD_LOGGING_SERVICE_KEY_NOT_ACCESSIBLE, e.getMessage(), e);
+            context.getStepLogger()
+                   .warnWithoutProgressMessage(e, Messages.CLOUD_LOGGING_SERVICE_KEY_NOT_ACCESSIBLE, e.getMessage());
             return Optional.empty();
         }
     }
@@ -169,26 +221,37 @@ public class LoggingConfigurationBuilder {
         if (loggingServiceKey == null) {
             return null;
         }
+        String serviceInstanceName = NameUtil.getServiceInstanceNameOrDefault(resource);
         Map<String, Object> credentials = loggingServiceKey.getCredentials();
+        if (credentials == null) {
+            return handleMissingCredentials(Messages.FAILED_TO_GET_CLOUD_LOGGING_SERVICE_KEY, resource.isOptional());
+        }
+        return getLoggingConfiguration(serviceInstanceName, loggingServiceKey.getServiceInstance()
+                                                                             .getGuid(), loggingServiceKey.getName(), credentials);
+    }
 
-        String endpoint = getCredentialFromServiceKey(CREDENTIAL_KEY_INGEST_MTLS_ENDPOINT, credentials);
-        String serverCa = getCredentialFromServiceKey(CREDENTIAL_KEY_SERVER_CA, credentials);
-        String ingestMtlsCert = getCredentialFromServiceKey(CREDENTIAL_KEY_INGEST_MTLS_CERT, credentials);
-        String ingestMtlsKey = getCredentialFromServiceKey(CREDENTIAL_KEY_INGEST_MTLS_KEY, credentials);
+    private LoggingConfiguration getLoggingConfiguration(String serviceInstanceName, UUID serviceInstanceGuid, String serviceKeyName,
+                                                         Map<String, Object> credentials) {
+        String endpoint = getCredential(CREDENTIAL_KEY_INGEST_MTLS_ENDPOINT, credentials);
+        String serverCa = getCredential(CREDENTIAL_KEY_SERVER_CA, credentials);
+        String ingestMtlsCert = getCredential(CREDENTIAL_KEY_INGEST_MTLS_CERT, credentials);
+        String ingestMtlsKey = getCredential(CREDENTIAL_KEY_INGEST_MTLS_KEY, credentials);
 
         return ImmutableLoggingConfiguration.builder()
                                             .serverCa(serverCa)
                                             .endpointUrl(endpoint)
                                             .clientKey(ingestMtlsKey)
                                             .clientCert(ingestMtlsCert)
-                                            .serviceInstanceName(NameUtil.getServiceInstanceNameOrDefault(resource))
-                                            .serviceInstanceGuid(toGuidString(loggingServiceKey.getServiceInstance()
-                                                                                               .getGuid()))
-                                            .serviceKeyName(loggingServiceKey.getName())
+                                            .serviceInstanceName(serviceInstanceName)
+                                            .serviceInstanceGuid(toGuidString(serviceInstanceGuid))
+                                            .serviceKeyName(serviceKeyName)
+                                            .credentialsSource(serviceKeyName == null
+                                                                   ? LoggingConfiguration.CREDENTIALS_SOURCE_USER_PROVIDED_SERVICE
+                                                                   : LoggingConfiguration.CREDENTIALS_SOURCE_SERVICE_KEY)
                                             .build();
     }
 
-    private String getCredentialFromServiceKey(String credentialsName, Map<String, Object> credentials) {
+    private String getCredential(String credentialsName, Map<String, Object> credentials) {
         String credential = (String) credentials.get(credentialsName);
 
         if (credential == null) {
@@ -196,6 +259,81 @@ public class LoggingConfigurationBuilder {
         }
 
         return credential;
+    }
+
+    private LoggingConfiguration getCredentialsFromUserProvidedService(Resource resource) {
+        String serviceInstanceName = NameUtil.getServiceInstanceNameOrDefault(resource);
+        Map<String, Object> credentials = getUserProvidedServiceCredentials(serviceInstanceName,
+                                                                            getTargetOrg(resource,
+                                                                                         context.getVariable(Variables.ORGANIZATION_NAME)),
+                                                                            getTargetSpace(resource,
+                                                                                           context.getVariable(Variables.SPACE_NAME)),
+                                                                            resource.isOptional());
+        if (credentials == null) {
+            return null;
+        }
+        return getLoggingConfiguration(serviceInstanceName, null, null, credentials);
+    }
+
+    private Map<String, Object> getUserProvidedServiceCredentials(String serviceInstanceName, String destinationOrg,
+                                                                  String destinationSpace, boolean isFailSafe) {
+        if (StringUtils.isEmpty(serviceInstanceName)) {
+            return handleMissingUserProvidedService(serviceInstanceName, isFailSafe);
+        }
+        CloudControllerClient client = createCloudControllerClient(destinationOrg, destinationSpace);
+        CloudServiceInstance serviceInstance = getUserProvidedServiceInstance(serviceInstanceName, client);
+        if (serviceInstance == null) {
+            return handleMissingUserProvidedService(serviceInstanceName, isFailSafe);
+        }
+        Map<String, Object> credentials = client.getUserProvidedServiceInstanceParameters(serviceInstance.getGuid());
+        if (credentials == null || credentials.isEmpty()) {
+            return handleMissingUserProvidedService(serviceInstanceName, isFailSafe);
+        }
+        return credentials;
+    }
+
+    private CloudServiceInstance getUserProvidedServiceInstance(String serviceInstanceName, CloudControllerClient client) {
+        try {
+            return client.getServiceInstance(serviceInstanceName, false);
+        } catch (CloudOperationException e) {
+            LOGGER.warn(Messages.CLOUD_LOGGING_USER_PROVIDED_SERVICE_NOT_ACCESSIBLE, e.getMessage(), e);
+            context.getStepLogger()
+                   .warnWithoutProgressMessage(e, Messages.CLOUD_LOGGING_USER_PROVIDED_SERVICE_NOT_ACCESSIBLE, e.getMessage());
+            return null;
+        }
+    }
+
+    private LoggingConfiguration handleMissingCredentials(String message, boolean isFailSafe) {
+        if (isFailSafe) {
+            warnOptionalSkipped(message);
+            return null;
+        }
+        throw new SLException(message);
+    }
+
+    private void handleCloudLoggingException(Exception e, boolean isFailSafe) {
+        if (isFailSafe) {
+            warnOptionalSkipped(MessageFormat.format(Messages.CLOUD_LOGGING_EXPORT_SKIPPED_OPTIONAL, e.getMessage()));
+            return;
+        }
+        if (e instanceof SLException slException) {
+            throw slException;
+        }
+        throw new SLException(e.getMessage(), e);
+    }
+
+    private void warnOptionalSkipped(String message) {
+        LOGGER.warn(message);
+        context.getStepLogger()
+               .warn(message);
+    }
+
+    private Map<String, Object> handleMissingUserProvidedService(String serviceInstanceName, boolean isFailSafe) {
+        if (isFailSafe) {
+            warnOptionalSkipped(MessageFormat.format(Messages.CLOUD_LOGGING_USER_PROVIDED_SERVICE_NOT_FOUND_OPTIONAL, serviceInstanceName));
+            return null;
+        }
+        throw new SLException(MessageFormat.format(Messages.FAILED_TO_GET_CLOUD_LOGGING_USER_PROVIDED_SERVICE, serviceInstanceName));
     }
 
     private CloudControllerClient createCloudControllerClient(String destinationOrg, String destinationSpace) {

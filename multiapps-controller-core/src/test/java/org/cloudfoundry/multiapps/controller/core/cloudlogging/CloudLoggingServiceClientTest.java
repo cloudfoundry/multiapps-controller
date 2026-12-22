@@ -48,14 +48,14 @@ class CloudLoggingServiceClientTest {
     }
 
     @Test
-    void sendLogs_2xxResponse_doesNotThrow() {
+    void testSendLogs2xxResponseDoesNotThrow() {
         CloudLoggingServiceClient client = clientWithStubWebClient(req -> response(HttpStatus.OK));
 
         assertDoesNotThrow(() -> client.sendLogsToCloudLoggingService(configBuilder(true).build(), sampleBatch()));
     }
 
     @Test
-    void sendLogs_sendsJsonContentTypeHeader() {
+    void testSendLogsSendsJsonContentTypeHeader() {
         AtomicInteger calls = new AtomicInteger();
         CloudLoggingServiceClient client = clientWithStubWebClient(req -> {
             calls.incrementAndGet();
@@ -70,14 +70,14 @@ class CloudLoggingServiceClientTest {
     }
 
     @Test
-    void sendLogs_non2xxNonRetryable_failSafeTrue_doesNotThrow() {
+    void testSendLogsNon2xxNonRetryableFailSafeTrueDoesNotThrow() {
         CloudLoggingServiceClient client = clientWithStubWebClient(req -> response(HttpStatus.NOT_FOUND));
 
         assertDoesNotThrow(() -> client.sendLogsToCloudLoggingService(configBuilder(true).build(), sampleBatch()));
     }
 
     @Test
-    void sendLogs_non2xxNonRetryable_failSafeFalse_throwsSLException() {
+    void testSendLogsNon2xxNonRetryableFailSafeFalseThrowsSLException() {
         CloudLoggingServiceClient client = clientWithStubWebClient(req -> response(HttpStatus.NOT_FOUND));
 
         assertThrows(SLException.class,
@@ -86,7 +86,7 @@ class CloudLoggingServiceClientTest {
 
     @ParameterizedTest
     @ValueSource(ints = { 408, 425, 429, 500, 502, 503, 504 })
-    void sendLogs_retryableStatus_isRetriedUntilSuccess(int retryableStatus) {
+    void testSendLogsRetryableStatusIsRetriedUntilSuccess(int retryableStatus) {
         AtomicInteger attempts = new AtomicInteger();
         CloudLoggingServiceClient client = clientWithStubWebClient(req -> {
             int n = attempts.incrementAndGet();
@@ -99,7 +99,7 @@ class CloudLoggingServiceClientTest {
     }
 
     @Test
-    void sendLogs_persistentRetryableStatus_failSafeTrue_doesNotThrowAfterExhaustion() {
+    void testSendLogsPersistentRetryableStatusFailSafeTrueDoesNotThrowAfterExhaustion() {
         AtomicInteger attempts = new AtomicInteger();
         CloudLoggingServiceClient client = clientWithStubWebClient(req -> {
             attempts.incrementAndGet();
@@ -111,7 +111,7 @@ class CloudLoggingServiceClientTest {
     }
 
     @Test
-    void sendLogs_ioExceptionFromExchange_isRetried() {
+    void testSendLogsIoExceptionFromExchangeIsRetried() {
         AtomicInteger attempts = new AtomicInteger();
         CloudLoggingServiceClient client = clientWithStubWebClient(req -> {
             int n = attempts.incrementAndGet();
@@ -124,7 +124,7 @@ class CloudLoggingServiceClientTest {
     }
 
     @Test
-    void sendLogs_prematureCloseException_isRetried() {
+    void testSendLogsPrematureCloseExceptionIsRetried() {
         AtomicInteger attempts = new AtomicInteger();
         CloudLoggingServiceClient client = clientWithStubWebClient(req -> {
             int n = attempts.incrementAndGet();
@@ -137,7 +137,7 @@ class CloudLoggingServiceClientTest {
     }
 
     @Test
-    void sendLogs_nonRetryableRuntimeException_failSafeTrue_doesNotThrow_andDoesNotRetry() {
+    void testSendLogsNonRetryableRuntimeExceptionFailSafeTrueDoesNotThrowAndDoesNotRetry() {
         AtomicInteger attempts = new AtomicInteger();
         CloudLoggingServiceClient client = clientWithStubWebClient(req -> {
             attempts.incrementAndGet();
@@ -149,7 +149,7 @@ class CloudLoggingServiceClientTest {
     }
 
     @Test
-    void sendLogs_nonRetryableRuntimeException_failSafeFalse_throwsSLException() {
+    void testSendLogsNonRetryableRuntimeExceptionFailSafeFalseThrowsSLException() {
         CloudLoggingServiceClient client = clientWithStubWebClient(req -> Mono.error(new IllegalStateException("boom")));
 
         assertThrows(SLException.class,
@@ -157,7 +157,7 @@ class CloudLoggingServiceClientTest {
     }
 
     @Test
-    void sendLogs_cachedClientReusedOnSubsequentCalls() {
+    void testSendLogsCachedClientReusedOnSubsequentCalls() {
         AtomicInteger creations = new AtomicInteger();
         CloudLoggingServiceWebClientFactory countingFactory = config -> {
             creations.incrementAndGet();
@@ -174,7 +174,7 @@ class CloudLoggingServiceClientTest {
     }
 
     @Test
-    void removeClientFromCache_newClientCreatedOnNextSend() {
+    void testRemoveClientFromCacheNewClientCreatedOnNextSend() {
         AtomicInteger creations = new AtomicInteger();
         CloudLoggingServiceWebClientFactory countingFactory = config -> {
             creations.incrementAndGet();
@@ -190,6 +190,22 @@ class CloudLoggingServiceClientTest {
         client.sendLogsToCloudLoggingService(config, sampleBatch());
 
         assertEquals(afterFirst + 1, creations.get());
+    }
+
+    @Test
+    void testSendLogsManagedServiceKeySourceReusesCachedClient() {
+        AtomicInteger creations = new AtomicInteger();
+        CloudLoggingServiceWebClientFactory countingFactory = config -> {
+            creations.incrementAndGet();
+            return stubWebClient(req -> response(HttpStatus.OK));
+        };
+        CloudLoggingServiceClient client = new CloudLoggingServiceClient(countingFactory, new CloudLoggingServiceWebClientCache());
+        LoggingConfiguration config = configBuilder(true).build();
+
+        client.sendLogsToCloudLoggingService(config, sampleBatch());
+        client.sendLogsToCloudLoggingService(config, sampleBatch());
+
+        assertEquals(1, creations.get());
     }
 
     private static WebClient stubWebClient(Function<ClientRequest, Mono<ClientResponse>> handler) {
