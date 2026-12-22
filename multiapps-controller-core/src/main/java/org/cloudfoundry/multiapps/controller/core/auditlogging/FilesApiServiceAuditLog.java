@@ -45,8 +45,7 @@ public class FilesApiServiceAuditLog {
                                                           ConfigurationChangeActions.CONFIGURATION_CREATE);
     }
 
-    public void logStartUploadFromUrl(String username, String spaceGuid, String fileUrl) {
-        String performedAction = MessageFormat.format(Messages.UPLOAD_FILE_FROM_URL_AUDIT_LOG_MESSAGE, spaceGuid);
+    public void logStartUploadFromUrl(String username, String spaceGuid, String fileUrl) {        String performedAction = MessageFormat.format(Messages.UPLOAD_FILE_FROM_URL_AUDIT_LOG_MESSAGE, spaceGuid);
         auditLoggingFacade.logConfigurationChangeAuditLog(new AuditLogConfiguration(username,
                                                                                     spaceGuid,
                                                                                     performedAction,

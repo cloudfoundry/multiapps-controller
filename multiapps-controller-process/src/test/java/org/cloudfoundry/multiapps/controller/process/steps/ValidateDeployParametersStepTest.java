@@ -2,10 +2,12 @@ package org.cloudfoundry.multiapps.controller.process.steps;
 
 import org.cloudfoundry.multiapps.common.SLException;
 import org.cloudfoundry.multiapps.controller.core.util.ApplicationConfiguration;
+import org.cloudfoundry.multiapps.controller.core.auditlogging.MtarValidationAuditLog;
 import org.cloudfoundry.multiapps.controller.core.validators.parameters.FileMimeTypeValidator;
 import org.cloudfoundry.multiapps.controller.persistence.model.FileEntry;
 import org.cloudfoundry.multiapps.controller.persistence.model.ImmutableFileEntry;
 import org.cloudfoundry.multiapps.controller.persistence.services.FileStorageException;
+import org.cloudfoundry.multiapps.controller.persistence.services.UploadContentValidator;
 import org.cloudfoundry.multiapps.controller.process.Messages;
 import org.cloudfoundry.multiapps.controller.process.util.FilePartsMerger;
 import org.cloudfoundry.multiapps.controller.process.variables.Variables;
@@ -67,7 +69,7 @@ class ValidateDeployParametersStepTest extends SyncFlowableStepTest<ValidateDepl
             // [3] Max descriptor size exceeded
             Arguments.of(new StepInput(EXISTING_FILE_ID, EXISTING_BIGGER_FILE_ID, 1, VersionRule.HIGHER.toString()),
                          MessageFormat.format(org.cloudfoundry.multiapps.mta.Messages.ERROR_SIZE_OF_FILE_EXCEEDS_CONFIGURED_MAX_SIZE_LIMIT,
-                                              "1048577", "extDescriptorFile", "1048576"),
+                                              "1048577", "extDescriptorFile.mtaext", "1048576"),
                          false, ""),
 
             // [4] Process chunked file
@@ -129,7 +131,7 @@ class ValidateDeployParametersStepTest extends SyncFlowableStepTest<ValidateDepl
 
     private void prepareFileService() throws FileStorageException {
         when(fileService.getFile("space-id", EXISTING_FILE_ID))
-            .thenReturn(createFileEntry(EXISTING_FILE_ID, "some-file-entry-name", 1024 * 1024L));
+            .thenReturn(createFileEntry(EXISTING_FILE_ID, "some-file-entry-name.mtaext", 1024 * 1024L));
         when(fileService.getFile("space-id", MERGED_ARCHIVE_NAME + ".part.0"))
             .thenReturn(createFileEntry(MERGED_ARCHIVE_NAME + ".part.0", MERGED_ARCHIVE_NAME + ".part.0", 1024 * 1024L));
 
@@ -155,10 +157,10 @@ class ValidateDeployParametersStepTest extends SyncFlowableStepTest<ValidateDepl
             .thenReturn(createFileEntry(MERGED_ARCHIVE_NAME + ".part.4", MERGED_ARCHIVE_NAME + ".part.4", 1024 * 1024 * 1024));
 
         when(fileService.getFile("space-id", EXISTING_BIGGER_FILE_ID))
-            .thenReturn(createFileEntry(EXISTING_BIGGER_FILE_ID, "extDescriptorFile", 1024 * 1024L + 1));
+            .thenReturn(createFileEntry(EXISTING_BIGGER_FILE_ID, "extDescriptorFile.mtaext", 1024 * 1024L + 1));
         when(fileService.getFile("space-id", NOT_EXISTING_FILE_ID))
             .thenReturn(null);
-        when(fileService.addFile(any(FileEntry.class), any(InputStream.class)))
+        when(fileService.addFile(any(FileEntry.class), any(InputStream.class), any(UploadContentValidator.class)))
             .thenReturn(createFileEntry(EXISTING_FILE_ID, MERGED_ARCHIVE_TEST_MTAR, 1024 * 1024 * 1024L));
     }
 
@@ -197,7 +199,7 @@ class ValidateDeployParametersStepTest extends SyncFlowableStepTest<ValidateDepl
         FileMimeTypeValidator fileMimeTypeValidator = mock(FileMimeTypeValidator.class);
         doNothing().when(fileMimeTypeValidator)
                    .validateFileType(anyString(), anyString(), any());
-        return new ValidateDeployParametersStep(executorService, fileMimeTypeValidator);
+        return new ValidateDeployParametersStep(executorService, fileMimeTypeValidator, mock(MtarValidationAuditLog.class));
     }
 
     private static class StepInput {

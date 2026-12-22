@@ -10,9 +10,12 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.text.MessageFormat;
+import java.util.Locale;
+import java.util.Set;
 
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.cloudfoundry.multiapps.common.SLException;
 import org.cloudfoundry.multiapps.controller.core.Messages;
 import org.slf4j.Logger;
 
@@ -21,6 +24,8 @@ public class FileUtils {
     public static final String PATH_SHOULD_NOT_BE_ABSOLUTE = "Archive entry name \"{0}\" should not be absolute";
     public static final String PATH_SHOULD_BE_NORMALIZED = "Archive entry name \"{0}\" should be normalized";
     public static final String FILE_DOES_NOT_HAVE_EXTENSION = "File \"{0}\" does not have extension";
+
+    public static final Set<String> ALLOWED_DESCRIPTOR_EXTENSIONS = Set.of("mtaext", "yaml", "yml");
 
     private FileUtils() {
     }
@@ -56,6 +61,17 @@ public class FileUtils {
         String extension = FilenameUtils.getExtension(fileName);
         if (StringUtils.isEmpty(extension)) {
             throw new IllegalArgumentException(MessageFormat.format(FILE_DOES_NOT_HAVE_EXTENSION, fileName));
+        }
+    }
+
+    public static void validateDescriptorFileExtension(String fileName) {
+        String extension = FilenameUtils.getExtension(fileName);
+        if (StringUtils.isEmpty(extension)) {
+            throw new SLException(MessageFormat.format(FILE_DOES_NOT_HAVE_EXTENSION, fileName));
+        }
+        if (!ALLOWED_DESCRIPTOR_EXTENSIONS.contains(extension.toLowerCase(Locale.ROOT))) {
+            throw new SLException(MessageFormat.format(Messages.FILE_EXTENSION_NOT_ALLOWED, fileName,
+                                                       ALLOWED_DESCRIPTOR_EXTENSIONS));
         }
     }
 

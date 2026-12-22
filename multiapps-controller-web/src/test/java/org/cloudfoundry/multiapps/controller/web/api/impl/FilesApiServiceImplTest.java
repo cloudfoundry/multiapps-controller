@@ -21,7 +21,10 @@ import org.cloudfoundry.multiapps.controller.api.model.AsyncUploadResult;
 import org.cloudfoundry.multiapps.controller.api.model.FileMetadata;
 import org.cloudfoundry.multiapps.controller.api.model.ImmutableFileUrl;
 import org.cloudfoundry.multiapps.controller.core.auditlogging.FilesApiServiceAuditLog;
+import org.cloudfoundry.multiapps.controller.core.auditlogging.MtarValidationAuditLog;
 import org.cloudfoundry.multiapps.controller.core.util.UserInfo;
+import org.cloudfoundry.multiapps.controller.core.validators.parameters.FileMimeTypeValidator;
+import org.cloudfoundry.multiapps.controller.persistence.services.UploadContentValidator;
 import org.cloudfoundry.multiapps.controller.persistence.Constants;
 import org.cloudfoundry.multiapps.controller.persistence.model.AsyncUploadJobEntry;
 import org.cloudfoundry.multiapps.controller.persistence.model.AsyncUploadJobEntry.State;
@@ -89,6 +92,10 @@ class FilesApiServiceImplTest {
     private AsyncUploadJobService uploadJobService;
     @Mock
     private HttpServletRequest httpServletRequest;
+    @Mock
+    private FileMimeTypeValidator fileMimeTypeValidator;
+    @Mock
+    private MtarValidationAuditLog mtarValidationAuditLog;
 
     private FilesApiServiceImpl testedClass;
 
@@ -97,7 +104,8 @@ class FilesApiServiceImplTest {
         MockitoAnnotations.openMocks(this)
                           .close();
         testedClass = new FilesApiServiceImpl(fileService, uploadJobService, filesApiServiceAuditLog, asyncUploadJobOrchestrator,
-                                              apiUsageLogger, fileStorageThreadPool, httpServletRequest);
+                                              apiUsageLogger, fileStorageThreadPool, httpServletRequest, fileMimeTypeValidator,
+                                              mtarValidationAuditLog);
         SecurityContextHolder.clearContext();
         var user = new UserInfo("user1", "user1", null);
         var token = new DefaultOAuth2User(Collections.emptyList(), Map.of("user_info", user), "user_info");
@@ -186,7 +194,7 @@ class FilesApiServiceImplTest {
                                                                       .namespace(NAMESPACE)
                                                                       .name(fileName)
                                                                       .size(BigInteger.valueOf(fileSize))
-                                                                      .build()), any(InputStream.class)))
+                                                                      .build()), any(InputStream.class), any(UploadContentValidator.class)))
                .thenReturn(fileEntry);
 
         ResponseEntity<FileMetadata> response = testedClass.uploadFile(request, SPACE_GUID, NAMESPACE);
@@ -199,7 +207,7 @@ class FilesApiServiceImplTest {
                                                      .namespace(NAMESPACE)
                                                      .name(fileName)
                                                      .size(BigInteger.valueOf(fileSize))
-                                                     .build()), any(InputStream.class));
+                                                     .build()), any(InputStream.class), any(UploadContentValidator.class));
 
         FileMetadata fileMetadata = response.getBody();
         assertMetadataMatches(fileEntry, fileMetadata);

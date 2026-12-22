@@ -1,6 +1,7 @@
 package org.cloudfoundry.multiapps.controller.process.steps;
 
 import java.math.BigInteger;
+import java.io.InputStream;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -15,6 +16,9 @@ import org.cloudfoundry.multiapps.common.ContentException;
 import org.cloudfoundry.multiapps.common.SLException;
 import org.cloudfoundry.multiapps.controller.client.util.ResilientOperationExecutor;
 import org.cloudfoundry.multiapps.controller.core.validators.parameters.FileMimeTypeValidator;
+import org.cloudfoundry.multiapps.controller.core.validators.parameters.exception.UnsupportedFileTypeException;
+import org.cloudfoundry.multiapps.controller.core.auditlogging.MtarValidationAuditLog;
+import org.cloudfoundry.multiapps.controller.core.util.FileUtils;
 import org.cloudfoundry.multiapps.controller.persistence.model.FileEntry;
 import org.cloudfoundry.multiapps.controller.persistence.model.ImmutableFileEntry;
 import org.cloudfoundry.multiapps.controller.persistence.services.FileStorageException;
@@ -35,11 +39,14 @@ public class ValidateDeployParametersStep extends SyncFlowableStep {
     private final ResilientOperationExecutor resilientOperationExecutor = new ResilientOperationExecutor();
     private final ExecutorService fileStorageThreadPool;
     private final FileMimeTypeValidator fileMimeTypeValidator;
+    private final MtarValidationAuditLog mtarValidationAuditLog;
 
     @Inject
-    public ValidateDeployParametersStep(ExecutorService fileStorageThreadPool, FileMimeTypeValidator fileMimeTypeValidator) {
+    public ValidateDeployParametersStep(ExecutorService fileStorageThreadPool, FileMimeTypeValidator fileMimeTypeValidator,
+                                        MtarValidationAuditLog mtarValidationAuditLog) {
         this.fileStorageThreadPool = fileStorageThreadPool;
         this.fileMimeTypeValidator = fileMimeTypeValidator;
+        this.mtarValidationAuditLog = mtarValidationAuditLog;
     }
 
     @Override
@@ -67,7 +74,6 @@ public class ValidateDeployParametersStep extends SyncFlowableStep {
         extensionDescriptors.forEach(this::validateFileEntryType);
 
         if (archivePartEntries.size() == 1) {
-            validateFileEntryType(archivePartEntries.get(0));
             getStepLogger().infoWithoutProgressMessage(Messages.ARCHIVE_WAS_NOT_SPLIT_TOTAL_SIZE_IN_BYTES_0, archivePartEntries.get(0)
                                                                                                                                .getSize());
         } else {
@@ -86,11 +92,21 @@ public class ValidateDeployParametersStep extends SyncFlowableStep {
         String[] extensionDescriptorFileIds = extensionDescriptorFileId.split(",");
         for (String fileId : extensionDescriptorFileIds) {
             FileEntry file = findFile(context, fileId);
+            validateDescriptorFileExtension(file);
             validateDescriptorSize(file);
             extensionDescriptors.add(file);
         }
 
         return extensionDescriptors;
+    }
+
+    private void validateDescriptorFileExtension(FileEntry file) {
+        try {
+            FileUtils.validateDescriptorFileExtension(file.getName());
+        } catch (SLException e) {
+            getStepLogger().error(e.getMessage());
+            throw e;
+        }
     }
 
     private FileEntry findFile(ProcessContext context, String fileId) {
@@ -185,7 +201,6 @@ public class ValidateDeployParametersStep extends SyncFlowableStep {
                                                        archivePartEntries.size(), archiveSize);
             FileEntry uploadedArchive = persistArchive(archiveStreamWithName, context, archiveSize);
             context.setVariable(Variables.APP_ARCHIVE_ID, uploadedArchive.getId());
-            validateFileEntryType(uploadedArchive);
             getStepLogger().infoWithoutProgressMessage(MessageFormat.format(Messages.ARCHIVE_WITH_ID_0_AND_NAME_1_WAS_STORED,
                                                                             uploadedArchive.getId(),
                                                                             archiveStreamWithName.getArchiveName()));
@@ -231,15 +246,29 @@ public class ValidateDeployParametersStep extends SyncFlowableStep {
 
     private FileEntry doPersistArchive(ArchiveStreamWithName archiveStreamWithName, ProcessContext context, BigInteger size)
         throws FileStorageException {
+        String user = context.getVariable(Variables.USER);
+        String spaceGuid = context.getVariable(Variables.SPACE_GUID);
         return fileService.addFile(ImmutableFileEntry.builder()
                                                      .name(archiveStreamWithName.getArchiveName())
-                                                     .space(context.getVariable(Variables.SPACE_GUID))
+                                                     .space(spaceGuid)
                                                      .namespace(context.getVariable(Variables.MTA_NAMESPACE))
                                                      .operationId(context.getExecution()
                                                                          .getProcessInstanceId())
                                                      .size(size)
                                                      .build(),
-                                   archiveStreamWithName.getArchiveStream());
+                                   archiveStreamWithName.getArchiveStream(),
+                                   content -> validateMergedArchiveType(user, spaceGuid, content));
+    }
+
+    private void validateMergedArchiveType(String user, String spaceGuid, InputStream content) throws FileStorageException {
+        try {
+            String detectedType = fileMimeTypeValidator.validateArchiveFileType(content);
+            mtarValidationAuditLog.logArchiveFileTypeAccepted(user, spaceGuid, null, detectedType);
+        } catch (UnsupportedFileTypeException e) {
+            mtarValidationAuditLog.logArchiveFileTypeRejected(user, spaceGuid, null, e.getDetectedType());
+            getStepLogger().error(e.getMessage());
+            throw new FileStorageException(e);
+        }
     }
 
 }
