@@ -66,6 +66,18 @@ public class FileMimeTypeValidator {
         }
     }
 
+    public String validateUploadFileType(InputStream content) {
+        try {
+            String detectedType = getFileMimeType(content);
+            if (!isArchiveMimeType(detectedType) && !TEXT_PLAIN_MIME_TYPE.equals(detectedType)) {
+                throw new UnsupportedFileTypeException(detectedType);
+            }
+            return detectedType;
+        } catch (IOException e) {
+            throw new SLException(e);
+        }
+    }
+
     private InputStream getInputStreamToValidate(InputStream stream) {
         return (stream instanceof DBInputStream) ? stream : new BufferedInputStream(stream);
     }

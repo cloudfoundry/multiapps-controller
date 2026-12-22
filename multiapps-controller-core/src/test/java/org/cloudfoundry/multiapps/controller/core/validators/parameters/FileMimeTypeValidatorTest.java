@@ -89,6 +89,30 @@ class FileMimeTypeValidatorTest {
         assertEquals("text/plain", exception.getDetectedType());
     }
 
+    @Test
+    void testValidateUploadFileTypeAcceptsZip() throws Exception {
+        try (InputStream zipStream = buildZipInputStream()) {
+            String detectedType = fileMimeTypeValidator.validateUploadFileType(zipStream);
+            assertEquals("application/zip", detectedType);
+        }
+    }
+
+    @Test
+    void testValidateUploadFileTypeAcceptsTextPlain() throws Exception {
+        try (InputStream mtadYaml = getClass().getResourceAsStream("valid-format.yaml")) {
+            String detectedType = fileMimeTypeValidator.validateUploadFileType(mtadYaml);
+            assertEquals("text/plain", detectedType);
+        }
+    }
+
+    @Test
+    void testValidateUploadFileTypeRejectsUnsupportedType() {
+        InputStream pngStream = new ByteArrayInputStream(new byte[] { (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
+        UnsupportedFileTypeException exception = assertThrows(UnsupportedFileTypeException.class,
+                                                             () -> fileMimeTypeValidator.validateUploadFileType(pngStream));
+        assertEquals("image/png", exception.getDetectedType());
+    }
+
     private InputStream buildZipInputStream() throws Exception {
         ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
         try (ZipOutputStream zipOutputStream = new ZipOutputStream(byteArrayOutputStream)) {

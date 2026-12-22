@@ -24,8 +24,11 @@ import org.cloudfoundry.multiapps.controller.api.model.ImmutableAsyncUploadResul
 import org.cloudfoundry.multiapps.controller.api.model.ImmutableFileMetadata;
 import org.cloudfoundry.multiapps.controller.api.model.UserCredentials;
 import org.cloudfoundry.multiapps.controller.core.auditlogging.FilesApiServiceAuditLog;
+import org.cloudfoundry.multiapps.controller.core.auditlogging.MtarValidationAuditLog;
 import org.cloudfoundry.multiapps.controller.core.util.LogSanitizer;
 import org.cloudfoundry.multiapps.controller.core.util.UriUtil;
+import org.cloudfoundry.multiapps.controller.core.validators.parameters.FileMimeTypeValidator;
+import org.cloudfoundry.multiapps.controller.core.validators.parameters.exception.UnsupportedFileTypeException;
 import org.cloudfoundry.multiapps.controller.persistence.model.AsyncUploadJobEntry;
 import org.cloudfoundry.multiapps.controller.persistence.model.AsyncUploadJobEntry.State;
 import org.cloudfoundry.multiapps.controller.persistence.model.FileEntry;
@@ -69,13 +72,16 @@ public class FilesApiServiceImpl implements FilesApiService {
     private final ApiUsageLogger apiUsageLogger;
     private final ExecutorService fileStorageThreadPool;
     private final HttpServletRequest httpServletRequest;
+    private final FileMimeTypeValidator fileMimeTypeValidator;
+    private final MtarValidationAuditLog mtarValidationAuditLog;
 
     @Inject
     public FilesApiServiceImpl(@Named("fileService") FileService fileService,
                                AsyncUploadJobService uploadJobService,
                                FilesApiServiceAuditLog filesApiServiceAuditLog,
                                AsyncUploadJobOrchestrator asyncUploadJobOrchestrator, ApiUsageLogger apiUsageLogger,
-                               ExecutorService fileStorageThreadPool, HttpServletRequest httpServletRequest) {
+                               ExecutorService fileStorageThreadPool, HttpServletRequest httpServletRequest,
+                               FileMimeTypeValidator fileMimeTypeValidator, MtarValidationAuditLog mtarValidationAuditLog) {
         this.fileService = fileService;
         this.uploadJobService = uploadJobService;
         this.filesApiServiceAuditLog = filesApiServiceAuditLog;
@@ -83,6 +89,8 @@ public class FilesApiServiceImpl implements FilesApiService {
         this.apiUsageLogger = apiUsageLogger;
         this.fileStorageThreadPool = fileStorageThreadPool;
         this.httpServletRequest = httpServletRequest;
+        this.fileMimeTypeValidator = fileMimeTypeValidator;
+        this.mtarValidationAuditLog = mtarValidationAuditLog;
     }
 
     @Override
@@ -230,7 +238,19 @@ public class FilesApiServiceImpl implements FilesApiService {
                                                      .name(multipartFile.getOriginalFilename())
                                                      .size(BigInteger.valueOf(multipartFile.getSize()))
                                                      .build(),
-                                   in);
+                                   in,
+                                   content -> validateUploadedArchiveType(spaceGuid, content));
+    }
+
+    private void validateUploadedArchiveType(String spaceGuid, InputStream content) throws FileStorageException {
+        String user = SecurityContextUtil.getUsername();
+        try {
+            String detectedType = fileMimeTypeValidator.validateUploadFileType(content);
+            mtarValidationAuditLog.logArchiveFileTypeAccepted(user, spaceGuid, null, detectedType);
+        } catch (UnsupportedFileTypeException e) {
+            mtarValidationAuditLog.logArchiveFileTypeRejected(user, spaceGuid, null, e.getDetectedType());
+            throw new FileStorageException(e);
+        }
     }
 
     private FileMetadata parseFileEntry(FileEntry fileEntry) {
