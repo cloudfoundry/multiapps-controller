@@ -18,7 +18,6 @@ import org.cloudfoundry.multiapps.controller.client.util.ResilientOperationExecu
 import org.cloudfoundry.multiapps.controller.core.validators.parameters.FileMimeTypeValidator;
 import org.cloudfoundry.multiapps.controller.core.validators.parameters.exception.UnsupportedFileTypeException;
 import org.cloudfoundry.multiapps.controller.core.auditlogging.MtarValidationAuditLog;
-import org.cloudfoundry.multiapps.controller.core.util.FileUtils;
 import org.cloudfoundry.multiapps.controller.persistence.model.FileEntry;
 import org.cloudfoundry.multiapps.controller.persistence.model.ImmutableFileEntry;
 import org.cloudfoundry.multiapps.controller.persistence.services.FileStorageException;
@@ -92,21 +91,11 @@ public class ValidateDeployParametersStep extends SyncFlowableStep {
         String[] extensionDescriptorFileIds = extensionDescriptorFileId.split(",");
         for (String fileId : extensionDescriptorFileIds) {
             FileEntry file = findFile(context, fileId);
-            validateDescriptorFileExtension(file);
             validateDescriptorSize(file);
             extensionDescriptors.add(file);
         }
 
         return extensionDescriptors;
-    }
-
-    private void validateDescriptorFileExtension(FileEntry file) {
-        try {
-            FileUtils.validateDescriptorFileExtension(file.getName());
-        } catch (SLException e) {
-            getStepLogger().error(e.getMessage());
-            throw e;
-        }
     }
 
     private FileEntry findFile(ProcessContext context, String fileId) {
