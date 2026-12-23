@@ -17,9 +17,12 @@ import org.cloudfoundry.multiapps.controller.client.facade.domain.CloudApplicati
 import org.cloudfoundry.multiapps.controller.client.facade.domain.CloudEntity;
 import org.cloudfoundry.multiapps.controller.client.lib.domain.CloudApplicationExtended;
 import org.cloudfoundry.multiapps.controller.client.lib.domain.ImmutableCloudApplicationExtended;
+import org.cloudfoundry.multiapps.controller.client.lib.domain.ImmutableCloudServiceInstanceExtended;
 import org.cloudfoundry.multiapps.controller.core.cf.v2.ApplicationCloudModelBuilder;
 import org.cloudfoundry.multiapps.controller.core.helpers.ModuleToDeployHelper;
 import org.cloudfoundry.multiapps.controller.core.model.DeployedMta;
+import org.cloudfoundry.multiapps.controller.core.model.DeployedMtaServiceKey;
+import org.cloudfoundry.multiapps.controller.core.model.ImmutableDeployedMtaServiceKey;
 import org.cloudfoundry.multiapps.controller.core.test.MockBuilder;
 import org.cloudfoundry.multiapps.controller.persistence.model.ConfigurationSubscription;
 import org.cloudfoundry.multiapps.controller.persistence.query.ConfigurationSubscriptionQuery;
@@ -28,6 +31,7 @@ import org.cloudfoundry.multiapps.controller.process.util.ProcessTypeParser;
 import org.cloudfoundry.multiapps.controller.process.variables.Variables;
 import org.cloudfoundry.multiapps.mta.model.DeploymentDescriptor;
 import org.cloudfoundry.multiapps.mta.model.Module;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -278,6 +282,50 @@ class BuildCloudUndeployModelStepTest extends SyncFlowableStepTest<BuildCloudUnd
             this.subscriptionsToDeleteExpectation = subscriptionsToDeleteExpectation;
         }
 
+    }
+
+    @Test
+    void testServiceKeysToDeleteDoesNotAccumulateDuplicatesWhenPrePopulated() {
+        DeployedMtaServiceKey key = ImmutableDeployedMtaServiceKey.builder()
+                                                                  .name("my-content-key")
+                                                                  .serviceInstance(ImmutableCloudServiceInstanceExtended.builder()
+                                                                                                                        .name(
+                                                                                                                            "my-destination-service")
+                                                                                                                        .build())
+                                                                  .resourceName("my-destination-service")
+                                                                  .build();
+
+        context.setVariable(Variables.SERVICE_KEYS_TO_DELETE, List.of(key));
+        context.setVariable(Variables.DEPLOYED_MTA_SERVICE_KEYS, List.of(key));
+
+        String deployedMtaString = TestUtil.getResourceAsString("deployed-mta-03.json", getClass());
+        DeployedMta deployedMta = JsonUtil.fromJson(deployedMtaString, DeployedMta.class);
+
+        context.setVariable(Variables.DEPLOYED_MTA, deployedMta);
+        context.setVariable(Variables.MODULES_TO_DEPLOY, Collections.emptyList());
+        context.setVariable(Variables.APPS_TO_DEPLOY, Collections.emptyList());
+        context.setVariable(Variables.MTA_MODULES, Collections.emptySet());
+        context.setVariable(Variables.SUBSCRIPTIONS_TO_CREATE, Collections.emptyList());
+        context.setVariable(Variables.SPACE_GUID, SPACE_ID);
+
+        DeploymentDescriptor descriptor = DeploymentDescriptor.createV3()
+                                                              .setModules(Collections.emptyList())
+                                                              .setResources(Collections.emptyList())
+                                                              .setSchemaVersion("3")
+                                                              .setId("id")
+                                                              .setVersion("1");
+        context.setVariable(Variables.COMPLETE_DEPLOYMENT_DESCRIPTOR, descriptor);
+
+        when(processTypeParser.getProcessType(context.getExecution())).thenReturn(ProcessType.DEPLOY);
+        prepareSubscriptionService();
+
+        step.execute(execution);
+
+        assertStepFinishedSuccessfully();
+
+        List<DeployedMtaServiceKey> result = context.getVariable(Variables.SERVICE_KEYS_TO_DELETE);
+        assertEquals(1, result.size(),
+                     "SERVICE_KEYS_TO_DELETE must not have duplicates of service keys.");
     }
 
     private class BuildCloudUndeployModelStepMock extends BuildCloudUndeployModelStep {
