@@ -344,6 +344,25 @@ class ServiceBindingsV3OperationsTest {
                                 () -> operations.updateServiceBindingMetadata(bindingGuid, metadata));
     }
 
+    @Test
+    void testUpdateServiceBindingMetadataSendsNullLabelValueToDeleteLabel() {
+        factory.server()
+               .expect(MockRestRequestMatchers.requestTo(MockControllerClientFactory.BASE_URL + "/v3/service_credential_bindings/"
+                                                             + BINDING_GUID))
+               .andExpect(MockRestRequestMatchers.method(HttpMethod.PATCH))
+               .andExpect(MockRestRequestMatchers.content()
+                                                 .string(org.hamcrest.Matchers.containsString("\"obsolete\":null")))
+               .andRespond(MockRestResponseCreators.withSuccess());
+
+        Metadata metadata = ImmutableMetadata.builder()
+                                             .putLabel("obsolete", null)
+                                             .build();
+
+        operations.updateServiceBindingMetadata(UUID.fromString(BINDING_GUID), metadata);
+
+        factory.verify();
+    }
+
     private void stubAppLookup(String appName) {
         factory.server()
                .expect(MockRestRequestMatchers.requestTo(MockControllerClientFactory.BASE_URL + "/v3/apps?per_page=50&names=" + appName))

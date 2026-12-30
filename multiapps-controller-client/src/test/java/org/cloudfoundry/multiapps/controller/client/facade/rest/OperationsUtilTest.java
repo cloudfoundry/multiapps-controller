@@ -15,6 +15,7 @@ import org.cloudfoundry.multiapps.controller.client.facade.domain.ImmutableRoute
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -123,7 +124,7 @@ class OperationsUtilTest {
 
     @Test
     void testThrowOnErrorsDoesNothingForEmptyList() {
-        OperationsUtil.throwOnErrors(List.of());
+        assertDoesNotThrow(() -> OperationsUtil.throwOnErrors(List.of()));
     }
 
     @Test

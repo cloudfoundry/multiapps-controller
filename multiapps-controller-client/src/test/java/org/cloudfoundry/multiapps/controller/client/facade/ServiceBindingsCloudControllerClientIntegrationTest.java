@@ -1,14 +1,9 @@
 package org.cloudfoundry.multiapps.controller.client.facade;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.MessageFormat;
-import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +25,7 @@ import org.cloudfoundry.multiapps.controller.client.facade.domain.ImmutableCloud
 import org.cloudfoundry.multiapps.controller.client.facade.domain.ImmutableMetadata;
 import org.cloudfoundry.multiapps.controller.client.facade.domain.ImmutableStaging;
 import org.cloudfoundry.multiapps.controller.client.facade.domain.JobState;
+import org.cloudfoundry.multiapps.controller.client.facade.domain.Metadata;
 import org.cloudfoundry.multiapps.controller.client.facade.domain.ServiceOperation;
 import org.cloudfoundry.multiapps.controller.client.facade.domain.Staging;
 import org.cloudfoundry.multiapps.controller.client.facade.dto.ApplicationToCreateDto;
@@ -46,6 +42,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -59,7 +56,6 @@ class ServiceBindingsCloudControllerClientIntegrationTest extends CloudControlle
     private static final String SERVICE_NAME = "binding-service-test";
     private static final String BINDING_NAME = "binding-test";
     private static final String SERVICE_BROKER_ENDPOINT = "configurations/1";
-    private static final int MAX_POLL_ATTEMPTS = 60;
     private static final int MAX_SERVICE_DELETION_POLL_ATTEMPTS = 30;
 
     private static final ApplicationServicesUpdateCallback FAIL_ON_ERROR = (cloudOperationException, applicationName, serviceInstanceName) -> {
@@ -142,7 +138,7 @@ class ServiceBindingsCloudControllerClientIntegrationTest extends CloudControlle
                                          .getGuid();
 
         Optional<String> bindingJob = client.bindServiceInstance(BINDING_NAME, APP_NAME, SERVICE_NAME);
-        bindingJob.ifPresent(job -> waitAsyncJobToComplete(job));
+        bindingJob.ifPresent(this::waitAsyncJobToComplete);
 
         List<CloudServiceBinding> appBindings = client.getAppBindings(appGuid);
         assertEquals(1, appBindings.size());
@@ -212,7 +208,7 @@ class ServiceBindingsCloudControllerClientIntegrationTest extends CloudControlle
         UUID appGuid = client.getApplicationGuid(APP_NAME);
 
         Optional<String> bindingJob = client.bindServiceInstance(BINDING_NAME, APP_NAME, SERVICE_NAME);
-        bindingJob.ifPresent(job -> waitAsyncJobToComplete(job));
+        bindingJob.ifPresent(this::waitAsyncJobToComplete);
         UUID bindingGuid = client.getAppBindings(appGuid)
                                  .getFirst()
                                  .getGuid();
@@ -221,9 +217,21 @@ class ServiceBindingsCloudControllerClientIntegrationTest extends CloudControlle
                                                                           .putLabel("integration-test-label", "bindings-coverage")
                                                                           .build());
 
+        Metadata metadataAfterSet = client.getServiceBinding(bindingGuid)
+                                          .getV3Metadata();
+        assertNotNull(metadataAfterSet, "Expected binding metadata to be populated after setting a label");
+        assertEquals("bindings-coverage", metadataAfterSet.getLabels()
+                                                          .get("integration-test-label"));
+
         client.updateServiceBindingMetadata(bindingGuid, ImmutableMetadata.builder()
                                                                           .putLabel("integration-test-label", null)
                                                                           .build());
+
+        Map<String, String> labelsAfterUnset = client.getServiceBinding(bindingGuid)
+                                                     .getV3Metadata()
+                                                     .getLabels();
+        assertFalse(labelsAfterUnset.containsKey("integration-test-label"),
+                    MessageFormat.format("Expected label to be removed by the null value, but labels were \"{0}\"", labelsAfterUnset));
     }
 
     @Test
@@ -379,38 +387,6 @@ class ServiceBindingsCloudControllerClientIntegrationTest extends CloudControlle
         LOGGER.info(MessageFormat.format(
             "Service broker application \"{0}\" has been successfully pushed. All that is left now is to create the service broker (register it to CF).",
             IntegrationTestConstants.SERVICE_BROKER_BINDINGS_NAME));
-    }
-
-    private static void waitForBrokerCatalog(String brokerUrl) {
-        String catalogUrl = brokerUrl + "/v2/catalog";
-        String basicAuth = Base64.getEncoder()
-                                 .encodeToString((IntegrationTestConstants.SERVICE_BROKER_USERNAME + ":"
-                                     + IntegrationTestConstants.SERVICE_BROKER_PASSWORD).getBytes());
-        HttpClient httpClient = HttpClient.newBuilder()
-                                          .followRedirects(HttpClient.Redirect.NORMAL)
-                                          .build();
-        HttpRequest request = HttpRequest.newBuilder()
-                                         .uri(URI.create(catalogUrl))
-                                         .header("Authorization", "Basic " + basicAuth)
-                                         .header("X-Broker-API-Version", "2.13")
-                                         .GET()
-                                         .build();
-
-        for (int attempt = 0; attempt < MAX_POLL_ATTEMPTS; attempt++) {
-            try {
-                HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
-                if (response.statusCode() == HttpStatus.OK.value()) {
-                    return;
-                }
-            } catch (Exception e) {
-                // not serving yet - retry
-            }
-            MiscUtil.sleep(TimeUnit.SECONDS.toMillis(2));
-        }
-
-        fail(MessageFormat.format(
-            "Service broker application did not serve its catalog at \"{0}\" within the timeout - the broker app likely failed to start.",
-            catalogUrl));
     }
 
     private static ApplicationToCreateDto getServiceBrokerApplicationToCreate() {

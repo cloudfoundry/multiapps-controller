@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -194,26 +195,30 @@ public class PackagesV3Operations {
         boolean keepPolling = true;
 
         while (keepPolling) {
-            Upload upload;
-
-            try {
-                upload = getUploadStatus(cloudPackage.getGuid());
-            } catch (CloudOperationException e) {
-                if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
-                    // package was most probably already consumed by CF between the polls, meaning that since the build was already created from the package object, the package is not needed anymore
-                    // and the cf blobstore garbage collector has deleted it
-                    keepPolling = false;
-                    continue;
-                }
-                callback.onError(e.getMessage());
+            Optional<Upload> upload = determineUploadStatus(cloudPackage, callback);
+            if (upload.isEmpty()) {
                 keepPolling = false;
                 continue;
             }
 
-            keepPolling = handleUploadStatus(upload, callback);
+            keepPolling = handleUploadStatus(upload.get(), callback);
             if (keepPolling) {
                 keepPolling = sleepBeforeNextPoll();
             }
+        }
+    }
+
+    private Optional<Upload> determineUploadStatus(CloudPackage cloudPackage, UploadStatusCallback callback) {
+        try {
+            return Optional.of(getUploadStatus(cloudPackage.getGuid()));
+        } catch (CloudOperationException e) {
+            if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
+                // package was most probably already consumed by CF between the polls, meaning that since the build was already created from the package object, the package is not needed anymore
+                // and the cf blobstore garbage collector has deleted it
+                return Optional.empty();
+            }
+            callback.onError(e.getMessage());
+            return Optional.empty();
         }
     }
 

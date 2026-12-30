@@ -16,6 +16,7 @@ public final class V3ServiceBindingMapper {
         return ImmutableCloudServiceBinding.builder()
                                            .metadata(V3ResourceMappers.parseMetadata(binding.guid(), binding.createdAt(),
                                                                                      binding.updatedAt()))
+                                           .v3Metadata(V3ResourceMappers.toV3Metadata(binding.metadata()))
                                            .applicationGuid(parseApplicationGuid(binding))
                                            .serviceInstanceGuid(parseServiceInstanceGuid(binding))
                                            .serviceBindingOperation(parseServiceBindingOperation(binding.lastOperation()))

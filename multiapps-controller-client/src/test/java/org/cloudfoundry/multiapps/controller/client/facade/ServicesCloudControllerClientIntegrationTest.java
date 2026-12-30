@@ -1,14 +1,9 @@
 package org.cloudfoundry.multiapps.controller.client.facade;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.text.MessageFormat;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -77,8 +72,6 @@ class ServicesCloudControllerClientIntegrationTest extends CloudControllerClient
     private static final Map<String, Object> USER_SERVICE_CREDENTIALS = Map.of("testCredentialsKey", "testCredentialsValue");
     private static final String SERVICE_BROKER_ENDPOINT = "configurations/1";
     private static final List<String> SERVICE_TAGS = List.of("custom-tag-1", "custom-tag-2");
-    private static final int MAX_BROKER_CATALOG_POLL_ATTEMPTS = 60;
-    private static final int MAX_POLL_ATTEMPTS = 60;
 
     private static boolean pushedServiceBroker = false;
 
@@ -636,37 +629,6 @@ class ServicesCloudControllerClientIntegrationTest extends CloudControllerClient
         LOGGER.info(MessageFormat.format(
             "Service broker application \"{0}\" has been successfully pushed. All that is left now is to create the service broker (register it to CF).",
             IntegrationTestConstants.SERVICE_BROKER_SERVICES_NAME));
-    }
-
-    private static void waitForBrokerCatalog(String brokerUrl) {
-        String catalogUrl = brokerUrl + "/v2/catalog";
-        String basicAuth = Base64.getEncoder()
-                                 .encodeToString((IntegrationTestConstants.SERVICE_BROKER_USERNAME + ":"
-                                     + IntegrationTestConstants.SERVICE_BROKER_PASSWORD).getBytes());
-        HttpClient httpClient = HttpClient.newBuilder()
-                                          .followRedirects(HttpClient.Redirect.NORMAL)
-                                          .build();
-        HttpRequest request = HttpRequest.newBuilder()
-                                         .uri(URI.create(catalogUrl))
-                                         .header("Authorization", "Basic " + basicAuth)
-                                         .header("X-Broker-API-Version", "2.13")
-                                         .GET()
-                                         .build();
-
-        for (int attempt = 0; attempt < MAX_BROKER_CATALOG_POLL_ATTEMPTS; attempt++) {
-            try {
-                HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
-                if (response.statusCode() == HttpStatus.OK.value()) {
-                    return;
-                }
-            } catch (Exception e) {
-                // not serving yet - retry
-            }
-            sleep(TimeUnit.SECONDS, 2);
-        }
-        fail(MessageFormat.format(
-            "Service broker application did not serve its catalog at \"{0}\" within the timeout - the broker app likely failed to start.",
-            catalogUrl));
     }
 
     private static ApplicationToCreateDto getServiceBrokerApplicationToCreate() {
